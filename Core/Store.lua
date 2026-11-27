@@ -29,8 +29,16 @@ function Store.Normalize(db)
   db.settings = tableOr(db.settings)
   if db.settings.sound == nil then db.settings.sound = true end
   db.settings.minimap = tableOr(db.settings.minimap)
-  db.zones = nil -- the old flat list of names (before places)
   db.places = tableOr(db.places)
+  if type(db.zones) == "table" then -- the old flat list: unsorted until the map or a visit places them
+    for name in pairs(db.zones) do
+      if type(name) == "string" and name ~= "" then
+        db.places[""] = db.places[""] or {}
+        db.places[""][name] = db.places[""][name] or {}
+      end
+    end
+  end
+  db.zones = nil
   db.windows = tableOr(db.windows)
   for _, char in pairs(db.characters) do Store.NormalizeCharacter(char) end
   return db
@@ -149,7 +157,13 @@ function Store.Remember(db, continent, zone, subzone)
     places[""][zone] = nil
     if next(places[""]) == nil then places[""] = nil end
   end
-  if subzone ~= "" and subzone ~= zone then zones[zone][subzone] = true end
+  if subzone ~= "" and subzone ~= zone then
+    zones[zone][subzone] = true
+    -- an old unsorted name turns out to be this subzone
+    local loose = continent ~= "" and places[""] and places[""][subzone]
+    if loose and next(loose) == nil then places[""][subzone] = nil end
+  end
+  if places[""] and next(places[""]) == nil then places[""] = nil end
 end
 
 local function sortedKeys(t)
@@ -162,37 +176,37 @@ local function sortedKeys(t)
   return list
 end
 
--- Rows for the "Known…" picker: continents, then zones, then (with
--- opts.subzones) subzones, as { kind, name, depth, key (folds), open,
--- pick (value to pick) }. Only zones are picked, or only subzones with
--- opts.subzones. opts.open = { [key] = true } unfolds; opts.filter (part of
--- a continent, zone or subzone name) shows matches with everything unfolded.
+-- Rows for the "Known…" picker: continents > zones > subzones, as
+-- { kind, name, depth, key (folds), open, pick (name to pick) }. Zones and
+-- subzones are both picked. opts.open = { [key] = true } unfolds;
+-- opts.filter (part of a continent, zone or subzone name) shows the matches
+-- unfolded, with the zone around a matching subzone.
 function Store.PlaceRows(db, opts)
   opts = opts or {}
   local filter = str(opts.filter):lower():match("^%s*(.-)%s*$")
+  local searching = filter ~= ""
   local open = opts.open or {}
-  local function hit(name) return filter == "" or name:lower():find(filter, 1, true) ~= nil end
+  local function hit(name) return not searching or name:lower():find(filter, 1, true) ~= nil end
   local rows = {}
   for _, c in ipairs(sortedKeys(db.places)) do
-    local cHit = filter ~= "" and hit(c)
+    local cHit = searching and hit(c)
     local cKey = "c:" .. c
-    local cOpen = filter ~= "" or open[cKey] == true
+    local cOpen = searching or open[cKey] == true
     local children = {}
     for _, z in ipairs(sortedKeys(db.places[c])) do
       local zHit = cHit or hit(z)
-      if not opts.subzones then
-        if zHit then children[#children + 1] = { kind = "zone", name = z, depth = 1, pick = z } end
-      else
-        local zKey = "z:" .. c .. ":" .. z
-        local subs = {}
-        for _, sz in ipairs(sortedKeys(db.places[c][z])) do
-          if zHit or hit(sz) then subs[#subs + 1] = { kind = "subzone", name = sz, depth = 2, pick = sz } end
+      local subs = {}
+      for _, sz in ipairs(sortedKeys(db.places[c][z])) do
+        if zHit or hit(sz) then subs[#subs + 1] = { kind = "subzone", name = sz, depth = 2, pick = sz } end
+      end
+      if zHit or #subs > 0 then
+        local zone = { kind = "zone", name = z, depth = 1, pick = z }
+        if next(db.places[c][z]) ~= nil then
+          zone.key = "z:" .. c .. ":" .. z
+          zone.open = searching or open[zone.key] == true
         end
-        if #subs > 0 then
-          local zOpen = filter ~= "" or open[zKey] == true
-          children[#children + 1] = { kind = "zone", name = z, depth = 1, key = zKey, open = zOpen }
-          if zOpen then for _, r in ipairs(subs) do children[#children + 1] = r end end
-        end
+        children[#children + 1] = zone
+        if zone.open then for _, r in ipairs(subs) do children[#children + 1] = r end end
       end
     end
     if #children > 0 then

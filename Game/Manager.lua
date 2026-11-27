@@ -122,16 +122,15 @@ local function buildForm()
   local placeF = field("place", L.F_PLACE, UI.Input(right, 200))
   placeF.extras = {
     UI.Button(right, L.E_HERE, 80, function()
-      placeF.input:SetText((form.subzone:GetChecked() and GetSubZoneText() or GetZoneText()) or "")
+      placeF.input:SetText(GetZoneText() or "")
     end),
     UI.Button(right, L.E_KNOWN, 70, function(self)
-      ns.PlacePicker.Show(self, form.subzone:GetChecked(), function(name)
+      ns.PlacePicker.Show(self, function(name)
         local cur = placeF.input:GetText() or ""
         placeF.input:SetText(cur ~= "" and (cur .. ", " .. name) or name)
       end)
     end),
   }
-  form.subzone = UI.Check(right, L.F_SUBZONE)
   local npcF = field("npc", L.F_NPC, UI.Input(right, 200))
   npcF.extras = { UI.Button(right, L.E_TARGET, 80, function()
     local name = UnitName("target")
@@ -150,7 +149,7 @@ local function buildForm()
   form.create = UI.Button(right, L.CREATE, 90, function()
     local f = form.fields
     Manager.Create(formKey, {
-      place = f.place.input:GetText(), subzone = form.subzone:GetChecked(),
+      place = f.place.input:GetText(),
       npc = f.npc.input:GetText(),
       trainer = f.trainer.input.value, profession = f.trainer.profession:GetText(),
       window = f.window.input.value,
@@ -171,7 +170,7 @@ function showForm()
     form.fields.place.input:SetText(""); form.fields.npc.input:SetText(""); form.fields.text.input:SetText("")
     form.fields.trainer.input:SetValue("ANY"); form.fields.trainer.profession:SetText("")
     form.fields.window.input:SetValue("AUCTION")
-    form.subzone:SetChecked(false); form.error:SetText(""); form.reset = nil
+    form.error:SetText(""); form.reset = nil
   end
   local y = -30
   for _, key in ipairs(FIELD_ORDER) do
@@ -190,13 +189,8 @@ function showForm()
         end
       end
       y = y - 42
-      if key == "place" then
-        form.subzone:ClearAllPoints(); form.subzone:SetPoint("TOPLEFT", right, "TOPLEFT", 0, y + 4)
-        y = y - 22
-      end
     end
   end
-  form.subzone:SetShown(wanted.place or false)
   form.hint:ClearAllPoints(); form.hint:SetPoint("TOPLEFT", right, "TOPLEFT", 0, y); form.hint:Show()
   form.error:ClearAllPoints(); form.error:SetPoint("TOPLEFT", right, "TOPLEFT", 0, y - 30); form.error:Show()
   form.create:ClearAllPoints(); form.create:SetPoint("TOPLEFT", right, "TOPLEFT", 0, y - 46)
@@ -206,7 +200,7 @@ end
 
 local function hideForm()
   if not form.fields then return end
-  form.title:Hide(); form.hint:Hide(); form.subzone:Hide(); form.error:Hide(); form.create:Hide(); form.back:Hide()
+  form.title:Hide(); form.hint:Hide(); form.error:Hide(); form.create:Hide(); form.back:Hide()
   for _, f in pairs(form.fields) do
     f.label:Hide(); f.input:Hide()
     for _, x in ipairs(f.extras or {}) do x:Hide() end

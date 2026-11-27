@@ -293,9 +293,8 @@ click(ns.Editor.Top().addTrigger)
 check("trigger added", #shop.triggers == 2 and shop.triggers[2].type == "ZONE")
 click(ns.Editor.TriggerRow(2).here)
 check("Where I am fills the zone", shop.triggers[2].values and shop.triggers[2].values[1] == "Orgrimmar")
-click(ns.Editor.TriggerRow(2).type) -- ZONE -> SUBZONE
-check("type cycles", shop.triggers[2].type == "SUBZONE", shop.triggers[2].type)
-click(ns.Editor.TriggerRow(2).type) -- -> TRAINER_CITY
+click(ns.Editor.TriggerRow(2).type) -- ZONE -> TRAINER_CITY
+check("type cycles", shop.triggers[2].type == "TRAINER_CITY", shop.triggers[2].type)
 click(ns.Editor.TriggerRow(2).type) -- -> TRAINER
 click(ns.Editor.TriggerRow(2).sub)  -- ANY -> CLASS
 check("trainer kind set", shop.triggers[2].type == "TRAINER" and shop.triggers[2].trainer == "CLASS")
@@ -325,17 +324,42 @@ click(form.fields.place.extras[2])
 local picker = ns.PlacePicker.Frame()
 local function pickerRows()
   local list = {}
-  for _, b in ipairs(picker.rows) do if b.shown then list[#list + 1] = b.text:GetText() end end
+  for _, b in ipairs(picker.rows) do
+    if b.shown then list[#list + 1] = (b.fold.shown and b.fold.text:GetText() or "") .. b.text:GetText() end
+  end
   return table.concat(list, "|")
 end
-check("picker: my continent unfolded", picker.shown and pickerRows() == "+ Eastern Kingdoms|- Kalimdor|Durotar|Orgrimmar", pickerRows())
+check("picker: my continent and zone unfolded",
+  picker.shown and pickerRows() == "+Eastern Kingdoms|-Kalimdor|+Durotar|-Orgrimmar|Valley of Honor|Valley of Strength", pickerRows())
+click(picker.rows[3].fold)
+check("picker: zone unfolds", pickerRows():find("+Durotar|Razor Hill", 1, true) == nil and pickerRows():find("-Durotar|Razor Hill", 1, true) ~= nil, pickerRows())
 click(picker.rows[1])
 check("picker: continent unfolds", pickerRows():find("Stranglethorn Vale", 1, true) ~= nil, pickerRows())
 typeInto(picker.search, "strang")
-check("picker: search", pickerRows() == "- Eastern Kingdoms|Stranglethorn Vale", pickerRows())
+check("picker: search", pickerRows() == "-Eastern Kingdoms|Stranglethorn Vale", pickerRows())
 click(picker.rows[2])
 check("picker: pick fills the field", form.fields.place.input:GetText() == "Stranglethorn Vale" and not picker.shown,
   form.fields.place.input:GetText())
+click(form.fields.place.extras[2])
+typeInto(picker.search, "razor")
+check("picker: subzone search shows its zone", pickerRows() == "-Kalimdor|-Durotar|Razor Hill", pickerRows())
+click(picker.rows[3])
+check("picker: a subzone is picked too", form.fields.place.input:GetText() == "Stranglethorn Vale, Razor Hill", form.fields.place.input:GetText())
+form.fields.text.input:SetText("Ratchet test")
+form.fields.place.input:SetText("Ratchet")
+click(form.create)
+local ratchet = char.reminders[#char.reminders]
+check("place template makes one zone/subzone trigger", ratchet.text == "Ratchet test" and ratchet.triggers[1].type == "ZONE")
+local saveZone, saveSubzone = G.zone, G.subzone
+G.zone, G.subzone = "The Barrens", "The Crossroads"
+event("ZONE_CHANGED_NEW_AREA")
+G.subzone = "Ratchet"
+out = event("ZONE_CHANGED")
+check("walking into Ratchet (a subzone) fires", out:find("Ratchet test", 1, true) ~= nil, out)
+ns.Store.Remove(char, ratchet.id)
+G.zone, G.subzone = saveZone, saveSubzone
+event("ZONE_CHANGED_NEW_AREA")
+ns.Manager.Refresh()
 click(form.back)
 
 -- NPC reminder fires once per conversation (gossip, then vendor)

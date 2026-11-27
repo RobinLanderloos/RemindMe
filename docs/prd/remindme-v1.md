@@ -14,7 +14,7 @@ RemindMe lets each character keep its own list of reminders, made on purpose, qu
 
 - **Reminder**: one rule on one character's list.
 - **Trigger** kinds and types:
-  - **Place**: `ZONE` (entering a zone), `SUBZONE` (entering a subzone), `TRAINER_CITY` (entering a city with my class trainer).
+  - **Place**: `ZONE` (entering a zone or subzone: each name is compared with both, so "Ratchet" works although the game calls it a subzone of The Barrens), `TRAINER_CITY` (entering a city with my class trainer). `SUBZONE` (subzone names only) still matches in old reminders but is no longer offered.
   - **NPC**: `TRAINER` (trainer window opens: class, any profession, or a named profession), `NPC` (talking to a named NPC: gossip, vendor, trainer, quest window).
   - **Window**: `WINDOW` (auction house, vendor, bank, mailbox).
   - **Character**: `LEVEL_UP`, `LOGIN`.
@@ -36,7 +36,7 @@ RemindMe lets each character keep its own list of reminders, made on purpose, qu
 10. As a player, I want every reminder to open in the same advanced editor, so that I can change anything a template set up.
 11. As a player, I want to add several triggers to one reminder (any fires it), so that "bank or mailbox" is one reminder.
 12. As a player, I want to add several conditions (all must hold), so that I can narrow when it fires.
-13. As a player, I want to pick zones by typing, by "Use where I am", or from a searchable list of known places grouped by continent, then zone (then subzone), so that names always match and long lists stay usable.
+13. As a player, I want to pick zones by typing, by "Use where I am", or from a searchable list of known places grouped by continent, then zone, then subzone (zones and subzones both pickable), so that names always match and long lists stay usable.
 14. As a player, I want to pick an NPC by typing or "Use my target", so that I don't misspell names.
 15. As a player, I want to choose how a reminder repeats, so that self-clearing reminders fire every time and to-dos stay until done.
 16. As a player, I want a Done button on each fired reminder, so that a to-do reminder stops for good.

@@ -36,7 +36,7 @@ local TRIGGERS = {
   ZONE = function(p)
     local names = Templates.SplitNames(p.place)
     if #names == 0 then return nil, L.ERR_NEED_PLACE end
-    return { type = p.subzone and "SUBZONE" or "ZONE", values = names }, L.T_ZONE_TEXT:format(names[1])
+    return { type = "ZONE", values = names }, L.T_ZONE_TEXT:format(names[1])
   end,
   TRAINER_CITY = function()
     return { type = "TRAINER_CITY" }, L.T_TRAINER_CITY_TEXT

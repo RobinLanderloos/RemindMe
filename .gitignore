@@ -7,3 +7,6 @@ dist/
 *.swp
 Thumbs.db
 .DS_Store
+
+# Local copies of saved variables
+backup/

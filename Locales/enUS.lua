@@ -47,9 +47,8 @@ ns.L = {
   E_HERE = "Where I am",
   E_TARGET = "My target",
   E_KNOWN = "Known...",
-  PLACES_ZONE = "Pick a zone",
-  PLACES_SUBZONE = "Pick a subzone",
-  PLACES_OTHER = "Other (instances...)",
+  PLACES_TITLE = "Pick a zone or subzone",
+  PLACES_OTHER = "Not sorted yet (instances, older visits)",
   PLACES_NONE = "No match. Subzones appear once you've been there.",
   E_NAMES_HINT = "names, comma separated",
   E_ITEM_ID = "Item ID",
@@ -59,7 +58,7 @@ ns.L = {
   E_PROFESSION = "Profession (empty = any)",
 
   -- Templates: one per trigger
-  TPL_ZONE = "Remind me when I enter a zone",
+  TPL_ZONE = "Remind me when I enter a zone or subzone",
   TPL_TRAINER_CITY = "Remind me when I enter a city with my class trainer",
   TPL_NPC = "Remind me when I talk to an NPC",
   TPL_TRAINER = "Remind me when a trainer window opens",
@@ -68,8 +67,7 @@ ns.L = {
   TPL_LOGIN = "Remind me when I log in",
   TPL_HINT = "Add conditions (class spells due, item count, level...) in the editor afterwards.",
   F_PROFESSION = "Profession (empty = any)",
-  F_PLACE = "Zone(s)",
-  F_SUBZONE = "These are subzones",
+  F_PLACE = "Zone(s) or subzone(s)",
   F_NPC = "NPC name(s)",
   F_TRAINER = "Trainer",
   F_WINDOW = "Window",
@@ -121,7 +119,7 @@ ns.L = {
   R_COOLDOWN_N = "At most every %d min.",
 
   -- Type names for the editor's cycle buttons
-  TT_ZONE = "Enter zone",
+  TT_ZONE = "Enter zone/subzone",
   TT_SUBZONE = "Enter subzone",
   TT_TRAINER_CITY = "Enter class trainer city",
   TT_TRAINER = "Trainer opens",

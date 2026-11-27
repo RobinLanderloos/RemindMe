@@ -8,7 +8,7 @@ local Editor = {}
 ns.Editor = Editor
 
 local ROW_H = 28
-local TRIGGER_TYPES = { "ZONE", "SUBZONE", "TRAINER_CITY", "TRAINER", "NPC", "WINDOW", "LEVEL_UP", "LOGIN" }
+local TRIGGER_TYPES = { "ZONE", "TRAINER_CITY", "TRAINER", "NPC", "WINDOW", "LEVEL_UP", "LOGIN" }
 local CONDITION_TYPES = { "CLASS_TRAINING_DUE", "PROFESSION_NEAR_CAP", "ITEM_COUNT_BELOW", "LEVEL_AT_LEAST",
   "LEVEL_BELOW", "NOT_IN_INSTANCE" }
 local REPEATS = { "every", "session", "cooldown", "untilDone" }
@@ -95,7 +95,7 @@ local function configure(row, entry, list, index, isTrigger)
     else
       row.onHere = function() addName(entry, t == "SUBZONE" and GetSubZoneText() or GetZoneText()); changed(true) end
       row.onKnown = function(anchor)
-        ns.PlacePicker.Show(anchor, t == "SUBZONE", function(n) addName(entry, n); changed(true) end)
+        ns.PlacePicker.Show(anchor, function(n) addName(entry, n); changed(true) end)
       end
       place(row, { "input", "here", "known" })
     end

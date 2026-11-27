@@ -34,9 +34,13 @@ Rules.ListHas = listHas
 local function arrived(now, before) return lower(now) ~= lower(before) end
 
 Rules.TRIGGERS = {
+  -- A place: a zone or a subzone name (Ratchet is a subzone of The Barrens).
   ZONE = function(t, f)
-    return f.event == "PLACE" and listHas(t.values, f.zone) and arrived(f.zone, f.prevZone)
+    if f.event ~= "PLACE" then return false end
+    if listHas(t.values, f.zone) and arrived(f.zone, f.prevZone) then return true end
+    return lower(f.subzone) ~= lower(f.zone) and listHas(t.values, f.subzone) and arrived(f.subzone, f.prevSubzone)
   end,
+  -- Older reminders only; the editor no longer offers it.
   SUBZONE = function(t, f)
     return f.event == "PLACE" and listHas(t.values, f.subzone) and arrived(f.subzone, f.prevSubzone)
   end,

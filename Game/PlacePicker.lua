@@ -1,6 +1,6 @@
 -- The "Known…" place picker: a search box over a folding tree of
--- continents > zones (> subzones). Only zones are picked, or only subzones
--- when the trigger is a subzone trigger. Rows come from Store.PlaceRows.
+-- continents > zones > subzones; zones and subzones are both picked (a
+-- place trigger matches either). Rows come from Store.PlaceRows.
 local addonName, ns = ...
 local L, UI, Store = ns.L, ns.UI, ns.Store
 
@@ -10,44 +10,56 @@ ns.PlacePicker = PlacePicker
 local ROW = 18
 local INDENT = 14
 local frame, state
+local draw
 
-local function label(row)
-  local name = row.name ~= "" and row.name or L.PLACES_OTHER
-  if row.key then name = (row.open and "- " or "+ ") .. name end
-  return name
+local function pick(row)
+  frame:Hide()
+  state.onPick(row.pick)
 end
 
-local function draw()
-  local rows = Store.PlaceRows(ns.db, { subzones = state.subzones, filter = frame.search:GetText(), open = state.open })
+local function toggle(row)
+  if not row.key or frame.search:GetText() ~= "" then return end
+  state.open[row.key] = not row.open or nil
+  draw()
+end
+
+-- One row: a +/- fold button (continents, zones with subzones) and a name
+-- that picks it (zones and subzones) or folds it (continents).
+local function makeRow(i)
+  local b = ns.Skin.Row(CreateFrame("Button", nil, frame.scroll.child), i)
+  b:SetHeight(ROW)
+  b.fold = CreateFrame("Button", nil, b)
+  b.fold:SetSize(ROW, ROW)
+  b.fold.text = UI.Label(b.fold, nil, "GameFontNormalSmall")
+  b.fold.text:SetPoint("CENTER")
+  b.fold:SetScript("OnClick", function() toggle(b.row) end)
+  b.text = UI.Label(b, nil)
+  b:SetScript("OnClick", function(self)
+    if self.row.pick then pick(self.row) else toggle(self.row) end
+  end)
+  return b
+end
+
+function draw()
+  local rows = Store.PlaceRows(ns.db, { filter = frame.search:GetText(), open = state.open })
   local child = frame.scroll.child
   for i, r in ipairs(rows) do
-    local b = frame.rows[i]
-    if not b then
-      b = ns.Skin.Row(CreateFrame("Button", nil, child), i)
-      b:SetHeight(ROW)
-      b.text = UI.Label(b, nil)
-      b.text:SetPoint("RIGHT", -4, 0)
-      frame.rows[i] = b
-    end
+    local b = frame.rows[i] or makeRow(i)
+    frame.rows[i] = b
+    b.row = r
     b:ClearAllPoints()
     b:SetPoint("TOPLEFT", child, "TOPLEFT", 0, -(i - 1) * ROW)
     b:SetPoint("RIGHT", child, "RIGHT")
+    local x = 2 + r.depth * INDENT
+    b.fold:ClearAllPoints()
+    b.fold:SetPoint("LEFT", x, 0)
+    b.fold.text:SetText(r.key and (r.open and "-" or "+") or "")
+    b.fold:SetShown(r.key ~= nil)
     b.text:ClearAllPoints()
-    b.text:SetPoint("LEFT", 4 + r.depth * INDENT, 0)
+    b.text:SetPoint("LEFT", x + ROW, 0)
     b.text:SetPoint("RIGHT", -4, 0)
-    b.text:SetFontObject(r.pick and "GameFontHighlightSmall" or "GameFontNormalSmall")
-    b.text:SetText(label(r))
-    b.row = r
-    b:SetScript("OnClick", function(self)
-      local row = self.row
-      if row.pick then
-        frame:Hide()
-        state.onPick(row.pick)
-      elseif row.key and frame.search:GetText() == "" then
-        state.open[row.key] = not row.open or nil
-        draw()
-      end
-    end)
+    b.text:SetFontObject(r.kind == "continent" and "GameFontNormalSmall" or "GameFontHighlightSmall")
+    b.text:SetText(r.name ~= "" and r.name or L.PLACES_OTHER)
     b:Show()
   end
   for i = #rows + 1, #frame.rows do frame.rows[i]:Hide() end
@@ -56,7 +68,7 @@ local function draw()
 end
 
 local function build()
-  frame = UI.Window("RemindMePlaces", { title = L.E_KNOWN, width = 280, height = 380,
+  frame = UI.Window("RemindMePlaces", { title = L.PLACES_TITLE, width = 280, height = 380,
     minW = 220, minH = 200, maxW = 520, maxH = 800, strata = "FULLSCREEN_DIALOG" })
   frame.search = UI.Input(frame, 100, function()
     frame.scroll:SetVerticalScroll(0)
@@ -77,14 +89,14 @@ local function build()
   frame:SetScript("OnSizeChanged", function() if frame:IsShown() then draw() end end)
 end
 
--- subzones: pick subzones instead of zones. onPick(name).
-function PlacePicker.Show(anchor, subzones, onPick)
+-- onPick(name) with a zone or subzone name.
+function PlacePicker.Show(anchor, onPick)
   if not frame then build() end
   local continent = ns.Main.Continent() or ""
   local zone = GetZoneText() or ""
-  state = { subzones = subzones, onPick = onPick,
+  state = { onPick = onPick,
     open = { ["c:" .. continent] = true, ["z:" .. continent .. ":" .. zone] = true } }
-  frame.TitleText:SetText(subzones and L.PLACES_SUBZONE or L.PLACES_ZONE)
+  frame.TitleText:SetText(L.PLACES_TITLE)
   UI.RestoreGeometry(frame)
   frame:ClearAllPoints()
   frame:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)
