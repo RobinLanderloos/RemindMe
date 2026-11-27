@@ -17,3 +17,24 @@ Fired reminders appear in one small window with **Done** and **Not now**, with a
 - `/remindme` (or `/rmd`) opens the manager: make reminders from templates, edit them, copy them from another character
 - `/remindme add <text>` reminds you with that text whenever you enter the current zone
 - `/remindme list`, `/remindme minimap`, `/remindme debug`
+
+## Picking places
+
+Type zone or subzone names (comma separated), use **Where I am**, or click **Known…** for a searchable list grouped by continent, zone and subzone. Zones come from the world map; subzones appear once you've been there. A place reminder matches either a zone or a subzone, so "Ratchet" works even though the game files it under The Barrens.
+
+## Install
+
+- **CurseForge / WowUp:** search for "RemindMe - Smart Reminders".
+- **By hand:** download the zip from the [releases](https://github.com/RobinLanderloos/RemindMe/releases) and unpack it into `World of Warcraft\_forever_\Interface\AddOns`, so you get `AddOns\RemindMe\RemindMe.toc`.
+
+## Status
+
+Early version (0.1.0). It is tested outside the game and in early use in WoW Forever; some trainer details (profession trainers, the built-in list of class trainer cities) are still being checked. Until that list is filled in, "a city with my class trainer" learns cities from your own visits to your class trainer.
+
+## Feedback
+
+Questions and bugs: [GitHub issues](https://github.com/RobinLanderloos/RemindMe/issues) or the CurseForge comments.
+
+## License
+
+MIT
