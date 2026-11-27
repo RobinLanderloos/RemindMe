@@ -4,7 +4,8 @@
 --     characters = { ["Name-Realm"] = { reminders = {}, state = {}, nextID = 1,
 --       trainerZones = { [zone] = true }, lastClassTrainLevel, class, faction } },
 --     settings = { sound = true, minimap = { angle, hide } },
---     zones = { [name] = true },   -- known zone and subzone names
+--     places = { [continent] = { [zone] = { [subzone] = true } } }, -- known places;
+--       continent "" = not known (instances, or the map API failed)
 --     windows = { [name] = { point, relPoint, x, y, width, height } },
 --     report = { lines },
 --   }
@@ -28,7 +29,8 @@ function Store.Normalize(db)
   db.settings = tableOr(db.settings)
   if db.settings.sound == nil then db.settings.sound = true end
   db.settings.minimap = tableOr(db.settings.minimap)
-  db.zones = tableOr(db.zones)
+  db.zones = nil -- the old flat list of names (before places)
+  db.places = tableOr(db.places)
   db.windows = tableOr(db.windows)
   for _, char in pairs(db.characters) do Store.NormalizeCharacter(char) end
   return db
@@ -125,17 +127,78 @@ function Store.Others(db, key)
   return list
 end
 
--- Remember a zone or subzone name for the editor's "Known…" list.
-function Store.Remember(db, name)
-  if type(name) == "string" and name ~= "" then db.zones[name] = true end
+local function str(v) return type(v) == "string" and v or "" end
+
+-- Remember a place for the "Known…" picker. A zone first seen without its
+-- continent moves under it once the continent is known; a zone already
+-- under a continent stays there when the continent is missing.
+function Store.Remember(db, continent, zone, subzone)
+  continent, zone, subzone = str(continent), str(zone), str(subzone)
+  if zone == "" then return end
+  local places = db.places
+  if continent == "" then
+    for c, zones in pairs(places) do
+      if c ~= "" and zones[zone] then continent = c; break end
+    end
+  end
+  places[continent] = places[continent] or {}
+  local zones = places[continent]
+  zones[zone] = zones[zone] or {}
+  if continent ~= "" and places[""] and places[""][zone] then
+    for sub in pairs(places[""][zone]) do zones[zone][sub] = true end
+    places[""][zone] = nil
+    if next(places[""]) == nil then places[""] = nil end
+  end
+  if subzone ~= "" and subzone ~= zone then zones[zone][subzone] = true end
 end
 
-function Store.KnownZones(db, filter)
-  filter = filter and filter:lower() or ""
+local function sortedKeys(t)
   local list = {}
-  for name in pairs(db.zones) do
-    if filter == "" or name:lower():find(filter, 1, true) then list[#list + 1] = name end
-  end
-  table.sort(list)
+  for k in pairs(t) do list[#list + 1] = k end
+  table.sort(list, function(a, b)
+    if (a == "") ~= (b == "") then return b == "" end -- unknown continent last
+    return a < b
+  end)
   return list
+end
+
+-- Rows for the "Known…" picker: continents, then zones, then (with
+-- opts.subzones) subzones, as { kind, name, depth, key (folds), open,
+-- pick (value to pick) }. Only zones are picked, or only subzones with
+-- opts.subzones. opts.open = { [key] = true } unfolds; opts.filter (part of
+-- a continent, zone or subzone name) shows matches with everything unfolded.
+function Store.PlaceRows(db, opts)
+  opts = opts or {}
+  local filter = str(opts.filter):lower():match("^%s*(.-)%s*$")
+  local open = opts.open or {}
+  local function hit(name) return filter == "" or name:lower():find(filter, 1, true) ~= nil end
+  local rows = {}
+  for _, c in ipairs(sortedKeys(db.places)) do
+    local cHit = filter ~= "" and hit(c)
+    local cKey = "c:" .. c
+    local cOpen = filter ~= "" or open[cKey] == true
+    local children = {}
+    for _, z in ipairs(sortedKeys(db.places[c])) do
+      local zHit = cHit or hit(z)
+      if not opts.subzones then
+        if zHit then children[#children + 1] = { kind = "zone", name = z, depth = 1, pick = z } end
+      else
+        local zKey = "z:" .. c .. ":" .. z
+        local subs = {}
+        for _, sz in ipairs(sortedKeys(db.places[c][z])) do
+          if zHit or hit(sz) then subs[#subs + 1] = { kind = "subzone", name = sz, depth = 2, pick = sz } end
+        end
+        if #subs > 0 then
+          local zOpen = filter ~= "" or open[zKey] == true
+          children[#children + 1] = { kind = "zone", name = z, depth = 1, key = zKey, open = zOpen }
+          if zOpen then for _, r in ipairs(subs) do children[#children + 1] = r end end
+        end
+      end
+    end
+    if #children > 0 then
+      rows[#rows + 1] = { kind = "continent", name = c, depth = 0, key = cKey, open = cOpen }
+      if cOpen then for _, r in ipairs(children) do rows[#rows + 1] = r end end
+    end
+  end
+  return rows
 end

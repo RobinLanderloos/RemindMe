@@ -125,9 +125,7 @@ local function buildForm()
       placeF.input:SetText((form.subzone:GetChecked() and GetSubZoneText() or GetZoneText()) or "")
     end),
     UI.Button(right, L.E_KNOWN, 70, function(self)
-      local items = {}
-      for _, name in ipairs(Store.KnownZones(ns.db)) do items[#items + 1] = { value = name, label = name } end
-      UI.ShowPicker(self, L.E_KNOWN, items, function(name)
+      ns.PlacePicker.Show(self, form.subzone:GetChecked(), function(name)
         local cur = placeF.input:GetText() or ""
         placeF.input:SetText(cur ~= "" and (cur .. ", " .. name) or name)
       end)

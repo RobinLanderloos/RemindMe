@@ -110,6 +110,27 @@ _G.GetTime = function() return 100 end
 _G.GetZoneText = function() return G.zone end
 _G.GetSubZoneText = function() return G.subzone end
 _G.IsInInstance = function() return false end
+local MAPS = {
+  [947] = { mapID = 947, name = "Azeroth", mapType = 1, parentMapID = 0 },
+  [1414] = { mapID = 1414, name = "Kalimdor", mapType = 2, parentMapID = 947 },
+  [1415] = { mapID = 1415, name = "Eastern Kingdoms", mapType = 2, parentMapID = 947 },
+  [1411] = { mapID = 1411, name = "Durotar", mapType = 3, parentMapID = 1414 },
+  [1454] = { mapID = 1454, name = "Orgrimmar", mapType = 3, parentMapID = 1414 },
+  [1434] = { mapID = 1434, name = "Stranglethorn Vale", mapType = 3, parentMapID = 1415 },
+}
+_G.C_Map = {
+  GetBestMapForUnit = function() return 1454 end,
+  GetMapInfo = function(id) return MAPS[id] end,
+  GetMapChildrenInfo = function(id, mapType)
+    local list = {}
+    for _, m in pairs(MAPS) do
+      if m.mapType == mapType and (m.parentMapID == id or MAPS[m.parentMapID] and MAPS[m.parentMapID].parentMapID == id) then
+        list[#list + 1] = m
+      end
+    end
+    return list
+  end,
+}
 _G.UnitClass = function() return "Warrior", "WARRIOR" end
 _G.UnitLevel = function() return G.level end
 _G.UnitName = function(unit)
@@ -296,6 +317,25 @@ click(find(hasText(ns.L.TPL_ZONE)))
 local before = #char.reminders
 click(form.create)
 check("zone template needs a zone", #char.reminders == before and form.error:GetText() ~= "", form.error:GetText())
+
+-- Known places: map zones by continent, a search box, pick into the field
+check("map zones learned at login", RemindMeDB.places["Eastern Kingdoms"] and RemindMeDB.places["Eastern Kingdoms"]["Stranglethorn Vale"] ~= nil)
+check("visited subzone under its zone", RemindMeDB.places.Kalimdor.Orgrimmar["Valley of Strength"] == true)
+click(form.fields.place.extras[2])
+local picker = ns.PlacePicker.Frame()
+local function pickerRows()
+  local list = {}
+  for _, b in ipairs(picker.rows) do if b.shown then list[#list + 1] = b.text:GetText() end end
+  return table.concat(list, "|")
+end
+check("picker: my continent unfolded", picker.shown and pickerRows() == "+ Eastern Kingdoms|- Kalimdor|Durotar|Orgrimmar", pickerRows())
+click(picker.rows[1])
+check("picker: continent unfolds", pickerRows():find("Stranglethorn Vale", 1, true) ~= nil, pickerRows())
+typeInto(picker.search, "strang")
+check("picker: search", pickerRows() == "- Eastern Kingdoms|Stranglethorn Vale", pickerRows())
+click(picker.rows[2])
+check("picker: pick fills the field", form.fields.place.input:GetText() == "Stranglethorn Vale" and not picker.shown,
+  form.fields.place.input:GetText())
 click(form.back)
 
 -- NPC reminder fires once per conversation (gossip, then vendor)

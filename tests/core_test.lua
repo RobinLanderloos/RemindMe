@@ -45,12 +45,50 @@ test("store: copy gives new ids, fresh state and no shared tables", function()
   eq(#others, 1, "others"); eq(others[1], "A-R", "other key")
 end)
 
-test("store: known zones", function()
+test("store: places grouped by continent, zone and subzone", function()
+  local db = Store.Normalize({ zones = { Orgrimmar = true } })
+  eq(db.zones, nil, "old flat list dropped")
+  Store.Remember(db, nil, "Booty Bay", "")           -- continent unknown yet
+  Store.Remember(db, "Kalimdor", "Orgrimmar", "Valley of Strength")
+  Store.Remember(db, "Kalimdor", "Orgrimmar", "The Drag")
+  Store.Remember(db, "Eastern Kingdoms", "Booty Bay", "Old Port Authority")
+  Store.Remember(db, nil, "Orgrimmar", "Valley of Honor") -- stays under Kalimdor
+  Store.Remember(db, "Kalimdor", "", "x")
+  eq(db.places[""], nil, "Booty Bay moved to its continent")
+  eq(db.places.Kalimdor.Orgrimmar["Valley of Honor"], true, "kept under its continent")
+  eq(db.places["Eastern Kingdoms"]["Booty Bay"]["Old Port Authority"], true)
+  Store.Remember(db, nil, "Deadmines")
+  eq(type(db.places[""].Deadmines), "table", "unknown continent")
+end)
+
+local function labels(rows)
+  local out = {}
+  for _, r in ipairs(rows) do out[#out + 1] = string.rep(" ", r.depth) .. r.name .. (r.pick and "*" or "") end
+  return table.concat(out, "|")
+end
+
+test("store: place rows, folded and searched", function()
   local db = Store.Normalize({})
-  Store.Remember(db, "Orgrimmar"); Store.Remember(db, "Booty Bay"); Store.Remember(db, "")
-  local all = Store.KnownZones(db)
-  eq(#all, 2, "two"); eq(all[1], "Booty Bay", "sorted")
-  eq(#Store.KnownZones(db, "org"), 1, "filtered")
+  Store.Remember(db, "Kalimdor", "Orgrimmar", "Valley of Strength")
+  Store.Remember(db, "Kalimdor", "Durotar", "Razor Hill")
+  Store.Remember(db, "Eastern Kingdoms", "Stranglethorn Vale", "Booty Bay")
+  Store.Remember(db, nil, "Deadmines")
+  -- zones: continents fold, zones are picked; unknown continent last
+  eq(labels(Store.PlaceRows(db, {})), "Eastern Kingdoms|Kalimdor|", "all folded")
+  local rows = Store.PlaceRows(db, { open = { ["c:Kalimdor"] = true } })
+  eq(labels(rows), "Eastern Kingdoms|Kalimdor| Durotar*| Orgrimmar*|")
+  eq(rows[2].open, true); eq(rows[2].key, "c:Kalimdor"); eq(rows[3].pick, "Durotar")
+  -- search opens everything that matches, by zone or continent name
+  eq(labels(Store.PlaceRows(db, { filter = "orgr" })), "Kalimdor| Orgrimmar*", "zone search")
+  eq(labels(Store.PlaceRows(db, { filter = "eastern" })), "Eastern Kingdoms| Stranglethorn Vale*", "continent search")
+  eq(labels(Store.PlaceRows(db, { filter = "dead" })), "| Deadmines*", "unknown continent")
+  -- subzones: zones fold too and only subzones are picked
+  rows = Store.PlaceRows(db, { subzones = true, open = { ["c:Kalimdor"] = true } })
+  eq(labels(rows), "Eastern Kingdoms|Kalimdor| Durotar| Orgrimmar", "zones folded")
+  eq(rows[3].key, "z:Kalimdor:Durotar")
+  eq(labels(Store.PlaceRows(db, { subzones = true, filter = "booty" })), "Eastern Kingdoms| Stranglethorn Vale|  Booty Bay*")
+  eq(labels(Store.PlaceRows(db, { subzones = true, filter = "durotar" })), "Kalimdor| Durotar|  Razor Hill*", "zone name finds its subzones")
+  eq(#Store.PlaceRows(db, { filter = "nothing" }), 0, "no match")
 end)
 
 test("templates: one per trigger, message and session repeat", function()

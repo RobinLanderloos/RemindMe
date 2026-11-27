@@ -15,6 +15,7 @@ Core\MinimapMath.lua
 Game\Skin.lua
 Game\Report.lua
 Game\UI.lua
+Game\PlacePicker.lua
 Game\Main.lua
 Game\Alert.lua
 Game\Editor.lua

@@ -36,7 +36,7 @@ RemindMe lets each character keep its own list of reminders, made on purpose, qu
 10. As a player, I want every reminder to open in the same advanced editor, so that I can change anything a template set up.
 11. As a player, I want to add several triggers to one reminder (any fires it), so that "bank or mailbox" is one reminder.
 12. As a player, I want to add several conditions (all must hold), so that I can narrow when it fires.
-13. As a player, I want to pick zones by typing, by "Use where I am", or from a list of known zones, so that names always match.
+13. As a player, I want to pick zones by typing, by "Use where I am", or from a searchable list of known places grouped by continent, then zone (then subzone), so that names always match and long lists stay usable.
 14. As a player, I want to pick an NPC by typing or "Use my target", so that I don't misspell names.
 15. As a player, I want to choose how a reminder repeats, so that self-clearing reminders fire every time and to-dos stay until done.
 16. As a player, I want a Done button on each fired reminder, so that a to-do reminder stops for good.
@@ -56,7 +56,7 @@ RemindMe lets each character keep its own list of reminders, made on purpose, qu
 
 ## Implementation Decisions
 
-- **Storage** (ADR 0001): `RemindMeDB = { characters = { ["Name-Realm"] = { reminders, state, trainerZones, lastClassTrainLevel, class, faction } }, settings = { sound, minimap }, zones = { [name] = true }, windows = {...}, report }`. No per-character saved variables file.
+- **Storage** (ADR 0001): `RemindMeDB = { characters = { ["Name-Realm"] = { reminders, state, trainerZones, lastClassTrainLevel, class, faction } }, settings = { sound, minimap }, places = { [continent] = { [zone] = { [subzone] = true } } }, windows = {...}, report }`. No per-character saved variables file.
 - **Reminder data**: `{ id, text, enabled, triggers = { {type, ...} }, conditions = { {type, ...} }, ["repeat"] = { mode, minutes }, sound, flash }`. Unknown types never match (forward compatible).
 - **Core (pure, tested)**: `Rules` (matching, entering semantics, repeat, Done/Not now state), `Templates` (one per trigger type → rule), `TrainerCities` (data table), `Store` (character lists, copy, ids, normalize), `Describe` (human-readable summaries of triggers/conditions).
 - **Game**: `Main` (saved variables, events → facts → due reminders, combat hold), `Alert` (Reminders window, sound, flash, chat), `Manager` (list + editor + templates + copy + options), `MinimapButton`, `Report`. Shared `Skin.lua` copied unchanged from the other addons.

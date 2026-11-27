@@ -95,9 +95,7 @@ local function configure(row, entry, list, index, isTrigger)
     else
       row.onHere = function() addName(entry, t == "SUBZONE" and GetSubZoneText() or GetZoneText()); changed(true) end
       row.onKnown = function(anchor)
-        local items = {}
-        for _, n in ipairs(Store.KnownZones(ns.db)) do items[#items + 1] = { value = n, label = n } end
-        UI.ShowPicker(anchor, L.E_KNOWN, items, function(n) addName(entry, n); changed(true) end)
+        ns.PlacePicker.Show(anchor, t == "SUBZONE", function(n) addName(entry, n); changed(true) end)
       end
       place(row, { "input", "here", "known" })
     end

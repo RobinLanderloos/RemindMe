@@ -85,11 +85,67 @@ function Main.Check(event, extra)
   end
 end
 
+-- The map API, for grouping known places by continent (unverified on Forever;
+-- everything is guarded, and places without a continent go under "Other").
+local MAP_CONTINENT = Enum and Enum.UIMapType and Enum.UIMapType.Continent or 2
+local MAP_ZONE = Enum and Enum.UIMapType and Enum.UIMapType.Zone or 3
+
+local function mapInfo(id)
+  local ok, info = pcall(C_Map.GetMapInfo, id)
+  return ok and type(info) == "table" and info or nil
+end
+
+local function playerMap()
+  if not (C_Map and C_Map.GetBestMapForUnit and C_Map.GetMapInfo) then return nil end
+  local ok, id = pcall(C_Map.GetBestMapForUnit, "player")
+  return ok and id or nil
+end
+
+-- The continent the player is on, or nil (instances, no map API).
+function Main.Continent()
+  local id = playerMap()
+  for _ = 1, 10 do
+    local info = id and mapInfo(id)
+    if not info then return nil end
+    if info.mapType == MAP_CONTINENT then return info.name end
+    id = info.parentMapID
+  end
+end
+
+-- Every zone the world map knows, so the picker lists places not visited
+-- yet. Returns continents and zones added (for /remindme debug).
+function Main.LearnMap()
+  if not (C_Map and C_Map.GetMapChildrenInfo) then return 0, 0 end
+  local id, top = playerMap(), nil
+  for _ = 1, 10 do
+    local info = id and mapInfo(id)
+    if not info then break end
+    top = info
+    if not info.parentMapID or info.parentMapID == 0 then break end
+    id = info.parentMapID
+  end
+  if not top then return 0, 0 end
+  local ok, continents = pcall(C_Map.GetMapChildrenInfo, top.mapID, MAP_CONTINENT, true)
+  if not ok or type(continents) ~= "table" then return 0, 0 end
+  if top.mapType == MAP_CONTINENT then continents[#continents + 1] = top end
+  local nc, nz = 0, 0
+  for _, c in ipairs(continents) do
+    local okZ, zones = pcall(C_Map.GetMapChildrenInfo, c.mapID, MAP_ZONE, true)
+    if okZ and type(zones) == "table" and #zones > 0 then
+      nc = nc + 1
+      for _, z in ipairs(zones) do
+        if z.name and z.name ~= "" then Store.Remember(ns.db, c.name, z.name); nz = nz + 1 end
+      end
+    end
+  end
+  return nc, nz
+end
+
 -- Zone changes: check with the previous place, then remember the new one.
+local mapLearned
 local function checkPlace(fire)
   local zone, subzone = GetZoneText(), GetSubZoneText()
-  Store.Remember(ns.db, zone)
-  Store.Remember(ns.db, subzone)
+  Store.Remember(ns.db, Main.Continent(), zone, subzone)
   if fire then Main.Check("PLACE") end
   place.zone, place.subzone = zone, subzone
 end
@@ -147,6 +203,7 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
     local _, class = UnitClass("player")
     char.class, char.faction = class, UnitFactionGroup and UnitFactionGroup("player")
     char.lastClassTrainLevel = char.lastClassTrainLevel or UnitLevel("player")
+    if not mapLearned then mapLearned = true; Main.LearnMap() end
     if arg2 then -- /reload: remember the place, fire nothing
       checkPlace(false)
     elseif arg1 then -- fresh login: new session, logging in inside counts as entering

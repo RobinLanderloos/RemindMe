@@ -16,6 +16,28 @@ function Debug.Run()
   Report.Say("character " .. ns.Main.CharKey() .. ", reminders " .. #char.reminders)
   Report.Say(("zone '%s' subzone '%s' instance %s"):format(tostring(GetZoneText()), tostring(GetSubZoneText()),
     tostring(IsInInstance and IsInInstance())))
+  Report.Say("C_Map.GetBestMapForUnit " .. has(C_Map and C_Map.GetBestMapForUnit) .. ", GetMapChildrenInfo "
+    .. has(C_Map and C_Map.GetMapChildrenInfo) .. ", continent '" .. tostring(ns.Main.Continent()) .. "'")
+  if C_Map and C_Map.GetBestMapForUnit and C_Map.GetMapInfo then
+    local id = C_Map.GetBestMapForUnit("player")
+    for _ = 1, 10 do
+      local info = id and C_Map.GetMapInfo(id)
+      if not info then break end
+      Report.Say(("  map %s '%s' type %s parent %s"):format(tostring(info.mapID), tostring(info.name),
+        tostring(info.mapType), tostring(info.parentMapID)))
+      id = info.parentMapID
+    end
+  end
+  local nc, nz = ns.Main.LearnMap()
+  Report.Say(("map zones: %d continents, %d zones"):format(nc, nz))
+  local known = {}
+  for c, zones in pairs(ns.db.places) do
+    local n = 0
+    for _ in pairs(zones) do n = n + 1 end
+    known[#known + 1] = ("'%s' %d"):format(c, n)
+  end
+  table.sort(known)
+  Report.Say("known places per continent: " .. table.concat(known, ", "))
   Report.Say("faction " .. tostring(UnitFactionGroup and UnitFactionGroup("player")) .. ", class " .. tostring(select(2, UnitClass("player"))))
   Report.Say("lastClassTrainLevel " .. tostring(char.lastClassTrainLevel) .. ", trainer cities: " .. table.concat(ns.Main.TrainerCities(), ", "))
   Report.Say("IsTradeskillTrainer " .. has(IsTradeskillTrainer) .. ", GetTrainerServiceSkillLine " .. has(GetTrainerServiceSkillLine)
