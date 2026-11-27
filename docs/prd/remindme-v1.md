@@ -1,72 +1,83 @@
-# RemindMe v1: reminders built from triggers, conditions and actions
+# RemindMe v1
 
-Status: idea / scaffold (2026-11-27). Nothing seen in the live client yet.
+Status: agreed in a grilling session on 2026-11-27 (ADRs 0001-0007). Nothing seen in the live client yet.
 
-## Problem
+## Problem Statement
 
-Small chores get forgotten while playing: training new class spells after levelling, training the next profession rank, buying a specific item when the auction house is open, emptying the bank of a reagent. The game never reminds you, and by the time you remember you have left the city.
+Small chores get forgotten while playing on WoW Forever: training new class spells after levelling, training the next profession rank, buying a particular item when the auction house is open. The game never reminds me, and by the time I remember I've left the city.
 
-## Idea
+## Solution
 
-A reminder is a small rule with three parts:
+RemindMe lets each character keep its own list of reminders, made on purpose, quickly from a template or in full in an advanced editor. A reminder has one or more **triggers** (any one fires it), zero or more **conditions** (all must hold), a **Repeat** setting, a text, and optional sound and screen flash. When a reminder fires it appears as a row in one small Reminders window with **Done** and **Not now**, and a chat line is printed as a record. Reminders that fire in combat wait until combat ends. RemindMe only tells; it never buys, trains or searches.
 
-| Part | Question it answers | Examples |
-|---|---|---|
-| **Trigger** | *When* do we check? (a game event) | entering a zone, opening the auction house / a vendor / a trainer / the bank / the mailbox, levelling up, logging in |
-| **Conditions** | *Should* it fire now? (all must hold) | class is Warrior, level ≥ 20, new class spells since the last trainer visit, a profession is near its rank cap, fewer than 20 of an item in the bags |
-| **Action** | *What* happens? | a popup with Done / Snooze, a chat line, a big message mid-screen, a sound |
+## Vocabulary
 
-Plus a **repeat policy**: every time, once per session, at most every N minutes, or until marked done.
+- **Reminder**: one rule on one character's list.
+- **Trigger** kinds and types:
+  - **Place**: `ZONE` (entering a zone), `SUBZONE` (entering a subzone), `TRAINER_CITY` (entering a city with my class trainer).
+  - **NPC**: `TRAINER` (trainer window opens: class, any profession, or a named profession), `NPC` (talking to a named NPC: gossip, vendor, trainer, quest window).
+  - **Window**: `WINDOW` (auction house, vendor, bank, mailbox).
+  - **Character**: `LEVEL_UP`, `LOGIN`.
+- **Condition** types: `CLASS_TRAINING_DUE`, `PROFESSION_NEAR_CAP` (optionally one profession), `ITEM_COUNT_BELOW` (item ID + amount), `LEVEL_AT_LEAST`, `LEVEL_BELOW`, `NOT_IN_INSTANCE`.
+- **Repeat**: `every` (every time), `session` (once per session), `cooldown` (at most every N minutes), `untilDone` (until I mark it done).
+- **Entering** a place means arriving from outside it (ADR 0006).
 
-### The user's first examples, as rules
+## User Stories
 
-1. **Train class spells** — trigger: enter a capital city; condition: class spells are due (level went up since the last class-trainer visit); action: popup "New spells to train".
-2. **Train professions** — trigger: enter a capital city; condition: a profession is within N points of its rank cap (75/150/225/300); action: popup "Mining 148/150 — visit the trainer".
-3. **Buy something on the AH** — trigger: auction house opened; condition: none (or "fewer than N of item X in the bags"); action: popup "Buy: Silk Thread x20". Later: a button that searches for it.
+1. As a player, I want each character to have its own reminder list, so that my tailor's shopping list doesn't nag my warrior.
+2. As a player, I want a new character's list to start empty, so that only reminders I chose ever appear.
+3. As a player, I want to create a reminder from a template in a few clicks, so that common reminders take seconds.
+4. As a player, I want a template "Train class spells when I enter a city with my class trainer", so that I never forget new spells.
+5. As a player, I want a template "Train my profession when it's near its cap" (on entering a trainer city or opening a profession trainer), so that I don't waste skill-ups.
+6. As a player, I want a template "Shopping list at the auction house" with an item and an amount, so that I'm reminded to buy it.
+7. As a player, I want the shopping reminder to show how many I already carry ("5/20 in bags") and stop once I have enough, so that it's never stale.
+8. As a player, I want a template "Message when I enter a zone or subzone", so that I can leave myself notes for places.
+9. As a player, I want a template "Message when I talk to an NPC", so that I'm reminded of quests, vendors or flight masters.
+10. As a player, I want every reminder to open in the same advanced editor, so that I can change anything a template set up.
+11. As a player, I want to add several triggers to one reminder (any fires it), so that "bank or mailbox" is one reminder.
+12. As a player, I want to add several conditions (all must hold), so that I can narrow when it fires.
+13. As a player, I want to pick zones by typing, by "Use where I am", or from a list of known zones, so that names always match.
+14. As a player, I want to pick an NPC by typing or "Use my target", so that I don't misspell names.
+15. As a player, I want to choose how a reminder repeats, so that self-clearing reminders fire every time and to-dos stay until done.
+16. As a player, I want a Done button on each fired reminder, so that a to-do reminder stops for good.
+17. As a player, I want a Not now button, so that a reminder stays quiet for the rest of the session.
+18. As a player, I want all reminders that fire together listed in one window, so that entering a city doesn't stack dialogs.
+19. As a player, I want an optional sound and an optional mid-screen flash per reminder, so that important ones get noticed.
+20. As a player, I want a chat line for every fired reminder, so that I can scroll back if I closed the window.
+21. As a player, I want reminders held during combat and shown afterwards, so that nothing pops up mid-fight.
+22. As a player, I want walking around inside a city not to re-fire "entering" reminders, so that I'm not nagged at every border.
+23. As a player, I want logging in inside a city to count as entering it, but not a /reload, so that UI fixes don't re-nag me.
+24. As a player, I want a manager window (`/remindme` and a minimap button) listing this character's reminders with on/off ticks, so that I can see and switch them.
+25. As a player, I want to delete a reminder, so that the list stays clean.
+26. As a player, I want to copy reminders from another character, so that I don't rebuild a useful reminder on each alt.
+27. As a player, I want "city with my class trainer" to work on a new character right away and correct itself from my trainer visits, so that it's right on Forever.
+28. As a player, I want the windows to scroll, resize and remember their size and place, so that long lists stay usable.
+29. As a player, I want options for sound and the minimap button in the manager window, so that I can quiet the addon.
 
-## Building blocks (v1 candidates)
+## Implementation Decisions
 
-**Triggers** (game events, unverified on Forever unless noted)
-- `ZONE_ENTER` — `ZONE_CHANGED_NEW_AREA` / `ZONE_CHANGED`, `GetZoneText()`, `GetSubZoneText()`; match on zone or subzone name.
-- `WINDOW_OPEN` — `AUCTION_HOUSE_SHOW`, `MERCHANT_SHOW`, `TRAINER_SHOW`, `BANKFRAME_OPENED`, `MAIL_SHOW`.
-- `LEVEL_UP` — `PLAYER_LEVEL_UP`.
-- `LOGIN` — `PLAYER_ENTERING_WORLD` (first time).
-- Later: resting starts (`PLAYER_UPDATE_RESTING`), target an NPC by name, bags full, gold above X.
+- **Storage** (ADR 0001): `RemindMeDB = { characters = { ["Name-Realm"] = { reminders, state, trainerZones, lastClassTrainLevel, class, faction } }, settings = { sound, minimap }, zones = { [name] = true }, windows = {...}, report }`. No per-character saved variables file.
+- **Reminder data**: `{ id, text, enabled, triggers = { {type, ...} }, conditions = { {type, ...} }, ["repeat"] = { mode, minutes }, sound, flash }`. Unknown types never match (forward compatible).
+- **Core (pure, tested)**: `Rules` (matching, repeat, Done/Not now state), `Places` (entering semantics, trainer cities = table ∪ learned), `Templates` (template → rule), `TrainerCities` (data table), `Store` (character lists, copy, ids, normalize), `Describe` (human-readable summaries of triggers/conditions).
+- **Game**: `Main` (saved variables, events → facts → due reminders, combat hold), `Alert` (Reminders window, sound, flash, chat), `Manager` (list + editor + templates + copy + options), `MinimapButton`, `Report`. Shared `Skin.lua` copied unchanged from the other addons.
+- **Editor controls**: no dropdowns (none verified on Forever); choices are buttons that cycle through options, plus text inputs and "Use where I am / Use my target" buttons.
+- **Trainer detection**: `TRAINER_SHOW` + `IsTradeskillTrainer()` when present; profession from the trainer's skill line when available (unverified on Forever).
+- **Entering** (ADR 0006): Main remembers the previous zone/subzone; facts carry `prevZone`/`prevSubzone`. On `/reload` the current place is recorded without firing.
 
-**Conditions**
-- `CLASS`, `LEVEL_AT_LEAST`, `LEVEL_BELOW`, `CHARACTER` (name).
-- `CLASS_TRAINING_DUE` — level > level at the last class-trainer visit (recorded on `TRAINER_SHOW` when it is not a profession trainer; needs a check that `IsTradeskillTrainer()` exists on Forever).
-- `PROFESSION_NEAR_CAP` — `GetProfessions()` / `GetProfessionInfo()` skill vs max, within N points.
-- `ITEM_COUNT_BELOW` — `C_Item.GetItemCount(itemID)`.
+## Testing Decisions
 
-**Actions**
-- `POPUP` — small stock-UI window (title, text, Done / Snooze / Disable), several reminders stacked in one list.
-- `CHAT` — a coloured chat line.
-- `SCREEN` — big text mid-screen (`RaidNotice_AddMessage` or `UIErrorsFrame`).
-- `SOUND` — `PlaySound` with a picked kit ID.
+- Core logic test-first with LuaJIT (`tests/run.lua`): matching per trigger/condition type, entering semantics, repeat and Done/Not now, templates produce valid rules, store copy/normalize.
+- `tests/smoke_test.lua` loads every .toc file against a game stand-in, walks into a city, opens the AH, fights, clicks Done/Not now, drives the manager (create from template, toggle, delete) and drags the window grips.
+- In-game verification is a separate HITL issue: what passed only outside the game is listed there.
 
-## Where rules come from
+## Out of Scope
 
-- **Presets** for the common cases (class training, profession training, "shopping list on AH open"), so most players never build a rule by hand.
-- **A rule editor window** (stock UI): list of rules with on/off ticks (scrolling, resizable), and an edit pane with a dropdown per part. Per-character vs account-wide per rule.
-- `/remindme` commands for listing, testing and toggling.
+- Searching the auction house or Auctionator shopping lists (ADR 0007).
+- And/or groups of triggers or conditions (ADR 0004).
+- Timers / real-time alarms; sharing reminders as import strings.
+- A page in the game's Settings window.
 
-## Design rules (proposed, to become ADRs)
+## Further Notes
 
-- Core is pure Lua: a rule is plain data; `Core/Rules.lua` decides which rules are due from a *facts* table (event + player state). The game layer only gathers facts and performs actions. Tested outside the game with LuaJIT.
-- A trigger never fires an action during combat; due reminders wait until `PLAYER_REGEN_ENABLED`.
-- Reminders never act for the player (no auto-buying, no auto-training) — they only tell.
-
-## Open questions
-
-- Name: "RemindMe" is probably taken on CurseForge; check before publishing (keep the in-game name either way).
-- Class trainer cities: one list of capitals for every class, or the real cities per class/faction (e.g. no Hunter trainer in Undercity in vanilla)?
-- Popup vs chat as the default action?
-- Shopping-list rules: just a reminder, or also run an auction search (Auctionator shopping list as an optional dependency)?
-- Account-wide rules with per-character state (e.g. "last trained at level" is per character) — probably yes.
-
-## Out of scope for v1
-
-- Rules that combine triggers with OR, or nested condition logic (all conditions are AND; make two rules instead).
-- Timers / real-time alarms ("remind me in 20 minutes") — maybe v2.
-- Sharing rules as import strings — maybe v2, FieldGuide's `!guide v1` format is the model.
+- CurseForge name "RemindMe" is probably taken; check before publishing, keep the in-game name.
+- Trainer city table is to be researched (Questie's NPC data or a Chrome session), not written from memory (ADR 0003).
