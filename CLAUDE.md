@@ -14,7 +14,7 @@ A new Core file goes in the `.toc` and in the load list at the top of `tests/run
 
 ## Architecture
 
-- `Core/` is pure Lua (no WoW globals). `Rules` matches reminders against facts (`TRIGGERS`/`CONDITIONS` tables; unknown types never match) and owns repeat/Done/Not now state. `Store` is the saved data (per-character lists, copy, known zones). `Templates` turns a template + params into a plain reminder. `TrainerCities` = researched table ∪ learned zones. `Describe` makes summaries.
+- `Core/` is pure Lua (no WoW globals). `Rules` matches reminders against facts (`TRIGGERS`/`CONDITIONS` tables; unknown types never match) and owns repeat/Done/Not now state. `Store` is the saved data (per-character lists, copy, known zones). `Templates` has one template per trigger type and turns it + params into a plain reminder (conditions are added in the editor). `TrainerCities` = researched table ∪ learned zones. `Describe` makes summaries.
 - `Game/Main.lua` turns events into facts (`PLACE`, `TRAINER`, `NPC`, `WINDOW`, `LEVEL_UP`, `LOGIN`), tracks the previous place for "entering", learns class trainer cities, holds reminders during combat, owns `/remindme`.
 - `Game/Alert.lua` is the Reminders window; `Manager.lua` the manager (list, templates, form, copy, options); `Editor.lua` the advanced editor; `UI.lua` widget helpers (window geometry + grip, scroll, cycle buttons, picker); `Debug.lua` `/remindme debug` and `/remindme research`.
 - `Game/Skin.lua` is shared with the author's other addons; keep the copies identical.

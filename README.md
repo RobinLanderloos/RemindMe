@@ -4,7 +4,7 @@ Made mainly for me and my friends. It's shared in case it's useful to others too
 
 A WoW Forever addon that reminds you of things at the right moment: train new class spells when you enter a city with your class trainer, train your profession when it nears its cap, buy that one item when you open the auction house, or leave yourself a note for a place or an NPC.
 
-Each character has its own list. A reminder has:
+Each character has its own list. Make a reminder from a template ("Remind me when I enter a zone", "…when I talk to an NPC", "…when the auction house opens"…), then add conditions if you want. A reminder has:
 
 - **Triggers** (any one fires it): entering a zone or subzone, entering a city with your class trainer, a trainer window opening, talking to an NPC, the auction house / vendor / bank / mailbox opening, levelling up, logging in.
 - **Conditions** (all must hold): class spells due, a profession near its cap, fewer than N of an item in your bags, level at least / below, not in an instance.

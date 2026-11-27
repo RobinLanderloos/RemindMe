@@ -75,6 +75,7 @@ end
 
 local tplButtons = {}
 local form = {}
+local showForm -- forward: the trainer cycle redraws the form
 
 local function showTemplates()
   for i, t in ipairs(Templates.LIST) do
@@ -84,13 +85,9 @@ local function showTemplates()
       b:SetPoint("TOPLEFT", right, "TOPLEFT", 0, -6 - (i - 1) * 28)
       b:SetPoint("RIGHT", right, "RIGHT", -4, 0)
       b:SetScript("OnClick", function()
-        if #t.fields == 0 then
-          Manager.Create(t.key, {})
-        else
-          formKey, mode = t.key, "form"
-          form.reset = true
-          Manager.Refresh()
-        end
+        formKey, mode = t.key, "form"
+        form.reset = true
+        Manager.Refresh()
       end)
       tplButtons[i] = b
     end
@@ -107,89 +104,93 @@ local function hideTemplates()
   if form.cancelTpl then form.cancelTpl:Hide() end
 end
 
-local FIELD_ORDER = { "profession", "item", "amount", "place", "npc", "text" }
+local FIELD_ORDER = { "place", "npc", "trainer", "window", "text" }
 
 local function buildForm()
   form.title = UI.Label(right, nil, "GameFontNormal")
   form.title:SetPoint("TOPLEFT", 0, -6)
   form.title:SetPoint("RIGHT", right, "RIGHT", -4, 0)
+  form.hint = UI.Label(right, L.TPL_HINT, "GameFontDisableSmall")
+  form.hint:SetPoint("RIGHT", right, "RIGHT", -4, 0)
+  form.hint:SetWordWrap(true)
   form.fields = {}
-  local function field(key, label, width)
-    local f = { label = UI.Label(right, label), input = UI.Input(right, width) }
+  local function field(key, label, widget)
+    local f = { label = UI.Label(right, label), input = widget }
     form.fields[key] = f
     return f
   end
-  field("profession", L.F_PROFESSION, 160)
-  local item = field("item", L.F_ITEM, 160)
-  item.input:SetScript("OnTextChanged", function(self)
-    local id = UI.ItemID(self:GetText())
-    form.itemID = id
-    form.itemName = id and C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(id) or nil
-    item.note:SetText(form.itemName or (id and ("#" .. id)) or "")
-  end)
-  item.note = UI.Label(right, nil, "GameFontDisableSmall")
-  item.note:SetPoint("LEFT", item.input, "RIGHT", 8, 0)
-  UI.AcceptItemLinks(item.input, function(id, link) item.input:SetText(link:match("%[(.-)%]") and tostring(id) or tostring(id)) end)
-  field("amount", L.F_AMOUNT, 60)
-  local placeF = field("place", L.F_PLACE, 200)
-  placeF.here = UI.Button(right, L.E_HERE, 80, function()
-    local sub = form.subzone:GetChecked()
-    placeF.input:SetText((sub and GetSubZoneText() or GetZoneText()) or "")
-  end)
-  placeF.here:SetPoint("LEFT", placeF.input, "RIGHT", 6, 0)
-  placeF.known = UI.Button(right, L.E_KNOWN, 70, function(self)
-    local items = {}
-    for _, name in ipairs(Store.KnownZones(ns.db)) do items[#items + 1] = { value = name, label = name } end
-    UI.ShowPicker(self, L.E_KNOWN, items, function(name)
-      local cur = placeF.input:GetText() or ""
-      placeF.input:SetText(cur ~= "" and (cur .. ", " .. name) or name)
-    end)
-  end)
-  placeF.known:SetPoint("LEFT", placeF.here, "RIGHT", 4, 0)
+  local placeF = field("place", L.F_PLACE, UI.Input(right, 200))
+  placeF.extras = {
+    UI.Button(right, L.E_HERE, 80, function()
+      placeF.input:SetText((form.subzone:GetChecked() and GetSubZoneText() or GetZoneText()) or "")
+    end),
+    UI.Button(right, L.E_KNOWN, 70, function(self)
+      local items = {}
+      for _, name in ipairs(Store.KnownZones(ns.db)) do items[#items + 1] = { value = name, label = name } end
+      UI.ShowPicker(self, L.E_KNOWN, items, function(name)
+        local cur = placeF.input:GetText() or ""
+        placeF.input:SetText(cur ~= "" and (cur .. ", " .. name) or name)
+      end)
+    end),
+  }
   form.subzone = UI.Check(right, L.F_SUBZONE)
-  local npcF = field("npc", L.F_NPC, 200)
-  npcF.target = UI.Button(right, L.E_TARGET, 80, function()
+  local npcF = field("npc", L.F_NPC, UI.Input(right, 200))
+  npcF.extras = { UI.Button(right, L.E_TARGET, 80, function()
     local name = UnitName("target")
     if name then npcF.input:SetText(name) end
-  end)
-  npcF.target:SetPoint("LEFT", npcF.input, "RIGHT", 6, 0)
-  field("text", L.F_TEXT, 300)
+  end) }
+  local trainerF = field("trainer", L.F_TRAINER, UI.Cycle(right, 150,
+    { { value = "ANY", label = L.TR_ANY }, { value = "CLASS", label = L.TR_CLASS }, { value = "PROFESSION", label = L.TR_PROFESSION } },
+    function() showForm() end))
+  trainerF.profession = UI.Input(right, 120)
+  trainerF.extras = { trainerF.profession }
+  field("window", L.F_WINDOW, UI.Cycle(right, 150,
+    { { value = "AUCTION", label = L.WINDOW_AUCTION }, { value = "MERCHANT", label = L.WINDOW_MERCHANT },
+      { value = "BANK", label = L.WINDOW_BANK }, { value = "MAIL", label = L.WINDOW_MAIL } }))
+  field("text", L.F_TEXT, UI.Input(right, 300))
   form.error = UI.Label(right, nil, "GameFontRedSmall")
   form.create = UI.Button(right, L.CREATE, 90, function()
-    local p = {
-      profession = form.fields.profession.input:GetText(),
-      itemID = form.itemID, itemName = form.itemName,
-      amount = form.fields.amount.input:GetText(),
-      place = form.fields.place.input:GetText(), subzone = form.subzone:GetChecked(),
-      npc = form.fields.npc.input:GetText(),
-      text = form.fields.text.input:GetText(),
-    }
-    Manager.Create(formKey, p)
+    local f = form.fields
+    Manager.Create(formKey, {
+      place = f.place.input:GetText(), subzone = form.subzone:GetChecked(),
+      npc = f.npc.input:GetText(),
+      trainer = f.trainer.input.value, profession = f.trainer.profession:GetText(),
+      window = f.window.input.value,
+      text = f.text.input:GetText(),
+    })
   end)
   form.back = UI.Button(right, L.BACK, 80, function() mode = "templates"; Manager.Refresh() end)
 end
 
-local function showForm()
+function showForm()
   if not form.fields then buildForm() end
   local tpl
   for _, t in ipairs(Templates.LIST) do if t.key == formKey then tpl = t end end
-  local wanted = {}
+  local wanted = { text = true }
   for _, k in ipairs(tpl.fields) do wanted[k] = true end
-  if wanted.place or wanted.npc then wanted.text = true end
-  form.title:SetText(L["TPL_" .. formKey])
-  form.title:Show()
+  form.title:SetText(L["TPL_" .. formKey]); form.title:Show()
+  if form.reset then
+    form.fields.place.input:SetText(""); form.fields.npc.input:SetText(""); form.fields.text.input:SetText("")
+    form.fields.trainer.input:SetValue("ANY"); form.fields.trainer.profession:SetText("")
+    form.fields.window.input:SetValue("AUCTION")
+    form.subzone:SetChecked(false); form.error:SetText(""); form.reset = nil
+  end
   local y = -30
   for _, key in ipairs(FIELD_ORDER) do
     local f = form.fields[key]
     local on = wanted[key] or false
     f.label:SetShown(on); f.input:SetShown(on)
-    if f.here then f.here:SetShown(on); f.known:SetShown(on) end
-    if f.target then f.target:SetShown(on) end
-    if f.note then f.note:SetShown(on) end
-    if form.reset then f.input:SetText(key == "amount" and "1" or "") end
+    for _, x in ipairs(f.extras or {}) do x:Hide() end
     if on then
       f.label:ClearAllPoints(); f.label:SetPoint("TOPLEFT", right, "TOPLEFT", 0, y)
       f.input:ClearAllPoints(); f.input:SetPoint("TOPLEFT", right, "TOPLEFT", 4, y - 14)
+      local prev = f.input
+      for _, x in ipairs(f.extras or {}) do
+        local show = x ~= f.profession or f.input.value == "PROFESSION"
+        if show then
+          x:ClearAllPoints(); x:SetPoint("LEFT", prev, "RIGHT", 6, 0); x:Show(); prev = x
+        end
+      end
       y = y - 42
       if key == "place" then
         form.subzone:ClearAllPoints(); form.subzone:SetPoint("TOPLEFT", right, "TOPLEFT", 0, y + 4)
@@ -198,22 +199,19 @@ local function showForm()
     end
   end
   form.subzone:SetShown(wanted.place or false)
-  if form.reset then form.subzone:SetChecked(false); form.error:SetText(""); form.reset = nil end
-  form.error:ClearAllPoints(); form.error:SetPoint("TOPLEFT", right, "TOPLEFT", 0, y)
-  form.error:Show()
-  form.create:ClearAllPoints(); form.create:SetPoint("TOPLEFT", right, "TOPLEFT", 0, y - 18)
+  form.hint:ClearAllPoints(); form.hint:SetPoint("TOPLEFT", right, "TOPLEFT", 0, y); form.hint:Show()
+  form.error:ClearAllPoints(); form.error:SetPoint("TOPLEFT", right, "TOPLEFT", 0, y - 30); form.error:Show()
+  form.create:ClearAllPoints(); form.create:SetPoint("TOPLEFT", right, "TOPLEFT", 0, y - 46)
   form.back:ClearAllPoints(); form.back:SetPoint("LEFT", form.create, "RIGHT", 6, 0)
   form.create:Show(); form.back:Show()
 end
 
 local function hideForm()
   if not form.fields then return end
-  form.title:Hide(); form.subzone:Hide(); form.error:Hide(); form.create:Hide(); form.back:Hide()
+  form.title:Hide(); form.hint:Hide(); form.subzone:Hide(); form.error:Hide(); form.create:Hide(); form.back:Hide()
   for _, f in pairs(form.fields) do
     f.label:Hide(); f.input:Hide()
-    if f.here then f.here:Hide(); f.known:Hide() end
-    if f.target then f.target:Hide() end
-    if f.note then f.note:Hide() end
+    for _, x in ipairs(f.extras or {}) do x:Hide() end
   end
 end
 

@@ -182,15 +182,24 @@ check("nothing said on an empty login", out == "", out)
 check("minimap button built", _G.RemindMeMinimapButton ~= nil)
 G.level = 12
 
--- Manager opens; class spells template in one click
+-- Manager opens; "city with my class trainer" template + a condition in the editor
 slash("")
 local manager = ns.Manager.Frame()
 check("/remindme opens the manager", manager and manager:IsShown())
 click(manager.newBtn)
 check("template list shown", ns.Manager.Mode() == "templates")
-click(find(hasText(ns.L.TPL_CLASS_SPELLS)))
-check("class spells reminder created", #char.reminders == 1 and char.reminders[1].triggers[1].type == "TRAINER_CITY")
-check("editor shows it", ns.Manager.Mode() == "editor" and ns.Editor.Top().text:GetText() == ns.L.T_CLASS_SPELLS_TEXT)
+click(find(hasText(ns.L.TPL_TRAINER_CITY)))
+check("form shown", ns.Manager.Mode() == "form")
+local form = ns.Manager.Form()
+form.fields.text.input:SetText("Train spells")
+click(form.create)
+local spells = char.reminders[1]
+check("reminder created from the template", spells and spells.triggers[1].type == "TRAINER_CITY" and spells.text == "Train spells")
+check("editor shows it", ns.Manager.Mode() == "editor" and ns.Editor.Top().text:GetText() == "Train spells")
+click(ns.Editor.Top().addCondition)
+for _ = 1, 3 do click(ns.Editor.ConditionRow(1).type) end -- LEVEL_AT_LEAST -> ... -> CLASS_TRAINING_DUE
+check("class spells due condition added", spells.conditions[1] and spells.conditions[1].type == "CLASS_TRAINING_DUE",
+  spells.conditions[1] and spells.conditions[1].type)
 
 -- No trainer city known yet: quiet. Opening the class trainer teaches it.
 G.zone, G.subzone = "Orgrimmar", "Valley of Honor"
@@ -206,7 +215,7 @@ G.zone, G.subzone = "Durotar", "Razor Hill"
 event("ZONE_CHANGED_NEW_AREA")
 G.zone, G.subzone = "Orgrimmar", "Valley of Strength"
 out = event("ZONE_CHANGED_NEW_AREA")
-check("class spells reminder on entering Orgrimmar", out:find(ns.L.T_CLASS_SPELLS_TEXT, 1, true) ~= nil, out)
+check("class spells reminder on entering Orgrimmar", out:find("Train spells", 1, true) ~= nil, out)
 local alert = ns.Alert.Frame()
 check("reminders window open with one row", alert and alert:IsShown() and #ns.Alert.Shown() == 1)
 check("sound played", G.sounds == 1)
@@ -227,21 +236,24 @@ out = event("PLAYER_ENTERING_WORLD", false, true)
 check("/reload fires nothing", out == "", out)
 ns.Main._Reset()
 out = event("PLAYER_ENTERING_WORLD", true, false)
-check("login inside the city counts as entering", out:find(ns.L.T_CLASS_SPELLS_TEXT, 1, true) ~= nil, out)
+check("login inside the city counts as entering", out:find("Train spells", 1, true) ~= nil, out)
 click(ns.Alert.Row(1).done)
 
--- Shopping template via the form; the AH opening in combat waits
+-- Shopping list: "window opens" template (AH) + an item condition in the editor
 click(manager.newBtn)
-click(find(hasText(ns.L.TPL_SHOPPING)))
-check("form shown", ns.Manager.Mode() == "form")
-local form = ns.Manager.Form()
-click(form.create)
-check("form refuses a missing item", #char.reminders == 1 and form.error:GetText() ~= "", form.error:GetText())
-typeInto(form.fields.item.input, "4306")
-form.fields.amount.input:SetText("20")
+click(find(hasText(ns.L.TPL_WINDOW)))
+form.fields.text.input:SetText("Buy Silk Cloth x20.")
 click(form.create)
 local shop = char.reminders[2]
-check("shopping reminder created", shop and shop.text == "Buy Silk Cloth x20." and shop["repeat"].mode == "untilDone", shop and shop.text)
+check("window reminder created", shop and shop.triggers[1].window == "AUCTION" and shop["repeat"].mode == "session")
+click(ns.Editor.Top().addCondition)
+click(ns.Editor.ConditionRow(1).type, "RightButton") -- LEVEL_AT_LEAST -> ITEM_COUNT_BELOW
+typeInto(ns.Editor.ConditionRow(1).input, "4306")
+typeInto(ns.Editor.ConditionRow(1).input2, "20")
+check("item condition set", shop.conditions[1].type == "ITEM_COUNT_BELOW" and shop.conditions[1].itemID == 4306 and shop.conditions[1].value == 20)
+click(ns.Editor.Top()["repeat"]) -- session -> cooldown
+click(ns.Editor.Top()["repeat"]) -- cooldown -> untilDone
+check("repeat until done", shop["repeat"].mode == "untilDone", shop["repeat"].mode)
 G.items[4306] = 5
 G.combat = true
 out = event("AUCTION_HOUSE_SHOW")
@@ -278,8 +290,16 @@ check("text saved", shop.text == "Buy cloth")
 click(ns.Editor.Top()["repeat"])
 check("repeat cycles untilDone -> every", shop["repeat"].mode == "every", shop["repeat"].mode)
 
+-- A template that needs a detail refuses without it
+click(manager.newBtn)
+click(find(hasText(ns.L.TPL_ZONE)))
+local before = #char.reminders
+click(form.create)
+check("zone template needs a zone", #char.reminders == before and form.error:GetText() ~= "", form.error:GetText())
+click(form.back)
+
 -- NPC reminder fires once per conversation (gossip, then vendor)
-local npcR = ns.Manager.Create("NPC_MESSAGE", { npc = "Krazek", text = "Get the quest" })
+local npcR = ns.Manager.Create("NPC", { npc = "Krazek", text = "Get the quest" })
 G.npc = "Krazek"
 out = event("GOSSIP_SHOW")
 check("talking to an NPC fires", out:find("Get the quest", 1, true) ~= nil, out)

@@ -1,19 +1,22 @@
--- Templates only prefill an ordinary reminder (ADR 0002), each with its
--- default Repeat (ADR 0005). Pure Lua.
+-- Templates only prefill an ordinary reminder (ADR 0002). One template per
+-- trigger: "Remind me when <trigger>", asking for the trigger's details and
+-- a message. Conditions are added afterwards in the editor. Pure Lua.
 local addonName, ns = ...
 local L = ns.L
 
 local Templates = {}
 ns.Templates = Templates
 
--- Order shown in the "New from template" list. `fields` tells the form
--- which inputs to show.
+-- Order shown in the "New from template" list; `fields` tells the form
+-- which inputs to show (every template also asks for the message).
 Templates.LIST = {
-  { key = "CLASS_SPELLS", fields = {} },
-  { key = "PROFESSION", fields = { "profession" } },
-  { key = "SHOPPING", fields = { "item", "amount" } },
-  { key = "ZONE_MESSAGE", fields = { "place", "text" } },
-  { key = "NPC_MESSAGE", fields = { "npc", "text" } },
+  { key = "ZONE", fields = { "place" } },
+  { key = "TRAINER_CITY", fields = {} },
+  { key = "NPC", fields = { "npc" } },
+  { key = "TRAINER", fields = { "trainer" } },
+  { key = "WINDOW", fields = { "window" } },
+  { key = "LEVEL_UP", fields = {} },
+  { key = "LOGIN", fields = {} },
 }
 
 local function trim(s) return type(s) == "string" and s:match("^%s*(.-)%s*$") or "" end
@@ -28,68 +31,53 @@ function Templates.SplitNames(s)
   return list
 end
 
-local MAKERS = {
-  CLASS_SPELLS = function()
-    return {
-      text = L.T_CLASS_SPELLS_TEXT,
-      triggers = { { type = "TRAINER_CITY" } },
-      conditions = { { type = "CLASS_TRAINING_DUE" } },
-      ["repeat"] = { mode = "every" },
-    }
-  end,
-  PROFESSION = function(p)
-    local prof = trim(p.profession)
-    if prof == "" then prof = nil end
-    return {
-      text = prof and L.T_PROFESSION_TEXT_ONE:format(prof) or L.T_PROFESSION_TEXT,
-      triggers = {
-        { type = "TRAINER_CITY" },
-        { type = "TRAINER", trainer = "PROFESSION", profession = prof },
-      },
-      conditions = { { type = "PROFESSION_NEAR_CAP", profession = prof, within = 5 } },
-      ["repeat"] = { mode = "every" },
-    }
-  end,
-  SHOPPING = function(p)
-    local id, amount = tonumber(p.itemID), tonumber(p.amount) or 1
-    if not id then return nil, L.ERR_NEED_ITEM end
-    return {
-      text = L.T_SHOPPING_TEXT:format(p.itemName or ("item " .. id), amount),
-      triggers = { { type = "WINDOW", window = "AUCTION" } },
-      conditions = { { type = "ITEM_COUNT_BELOW", itemID = id, value = amount } },
-      ["repeat"] = { mode = "untilDone" },
-    }
-  end,
-  ZONE_MESSAGE = function(p)
+-- Each maker returns the trigger and the default text, or nil and an error.
+local TRIGGERS = {
+  ZONE = function(p)
     local names = Templates.SplitNames(p.place)
     if #names == 0 then return nil, L.ERR_NEED_PLACE end
-    return {
-      text = trim(p.text) ~= "" and trim(p.text) or L.T_ZONE_TEXT:format(names[1]),
-      triggers = { { type = p.subzone and "SUBZONE" or "ZONE", values = names } },
-      conditions = {},
-      ["repeat"] = { mode = "session" },
-    }
+    return { type = p.subzone and "SUBZONE" or "ZONE", values = names }, L.T_ZONE_TEXT:format(names[1])
   end,
-  NPC_MESSAGE = function(p)
+  TRAINER_CITY = function()
+    return { type = "TRAINER_CITY" }, L.T_TRAINER_CITY_TEXT
+  end,
+  NPC = function(p)
     local names = Templates.SplitNames(p.npc)
     if #names == 0 then return nil, L.ERR_NEED_NPC end
-    return {
-      text = trim(p.text) ~= "" and trim(p.text) or L.T_NPC_TEXT:format(names[1]),
-      triggers = { { type = "NPC", values = names } },
-      conditions = {},
-      ["repeat"] = { mode = "session" },
-    }
+    return { type = "NPC", values = names }, L.T_NPC_TEXT:format(names[1])
   end,
+  TRAINER = function(p)
+    local kind = p.trainer or "ANY"
+    local prof = trim(p.profession)
+    local t = { type = "TRAINER", trainer = kind }
+    if kind == "PROFESSION" and prof ~= "" then t.profession = prof end
+    return t, L.T_TRAINER_TEXT
+  end,
+  WINDOW = function(p)
+    local window = p.window or "AUCTION"
+    return { type = "WINDOW", window = window }, L.T_WINDOW_TEXT:format(L["WINDOW_" .. window] or window)
+  end,
+  LEVEL_UP = function() return { type = "LEVEL_UP" }, L.T_LEVEL_UP_TEXT end,
+  LOGIN = function() return { type = "LOGIN" }, L.T_LOGIN_TEXT end,
 }
+
+-- Level ups are rare enough to say every time; everything else once a session.
+local REPEAT = { LEVEL_UP = "every" }
 
 -- A new reminder (not yet stored), or nil and an error text.
 function Templates.Make(key, params)
-  local maker = MAKERS[key]
-  if not maker then return nil, "unknown template " .. tostring(key) end
-  local reminder, err = maker(params or {})
-  if reminder then
-    reminder.enabled = true
-    reminder.sound = true
-  end
-  return reminder, err
+  local make = TRIGGERS[key]
+  if not make then return nil, "unknown template " .. tostring(key) end
+  params = params or {}
+  local trigger, defaultText = make(params)
+  if not trigger then return nil, defaultText end
+  local text = trim(params.text)
+  return {
+    text = text ~= "" and text or defaultText,
+    enabled = true,
+    sound = true,
+    triggers = { trigger },
+    conditions = {},
+    ["repeat"] = { mode = REPEAT[key] or "session" },
+  }
 end

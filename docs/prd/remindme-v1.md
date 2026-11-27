@@ -1,6 +1,6 @@
 # RemindMe v1
 
-Status: agreed in a grilling session on 2026-11-27 (ADRs 0001-0007). Nothing seen in the live client yet.
+Status: agreed in a grilling session on 2026-11-27 (ADRs 0001-0007); templates made generic (one per trigger) the same day. Nothing seen in the live client yet.
 
 ## Problem Statement
 
@@ -27,12 +27,12 @@ RemindMe lets each character keep its own list of reminders, made on purpose, qu
 1. As a player, I want each character to have its own reminder list, so that my tailor's shopping list doesn't nag my warrior.
 2. As a player, I want a new character's list to start empty, so that only reminders I chose ever appear.
 3. As a player, I want to create a reminder from a template in a few clicks, so that common reminders take seconds.
-4. As a player, I want a template "Train class spells when I enter a city with my class trainer", so that I never forget new spells.
-5. As a player, I want a template "Train my profession when it's near its cap" (on entering a trainer city or opening a profession trainer), so that I don't waste skill-ups.
-6. As a player, I want a template "Shopping list at the auction house" with an item and an amount, so that I'm reminded to buy it.
-7. As a player, I want the shopping reminder to show how many I already carry ("5/20 in bags") and stop once I have enough, so that it's never stale.
-8. As a player, I want a template "Message when I enter a zone or subzone", so that I can leave myself notes for places.
-9. As a player, I want a template "Message when I talk to an NPC", so that I'm reminded of quests, vendors or flight masters.
+4. As a player, I want one template per trigger ("Remind me when I enter a zone", "…when I enter a city with my class trainer", "…when I talk to an NPC", "…when a trainer window opens", "…when a window opens", "…when I level up", "…when I log in"), each asking only for the trigger's details and a message, so that templates stay general instead of covering a few fixed cases.
+5. As a player, I want to add conditions such as "class spells due", "profession near cap" or "fewer than N of an item" in the editor after using a template, so that "train spells" or "shopping list" are a template plus one condition.
+6. As a player, I want a shopping reminder (AH window + "fewer than N in bags") to show how many I already carry ("5/20 in bags") and stop once I have enough, so that it's never stale.
+7. (merged into 4)
+8. (merged into 4)
+9. (merged into 4)
 10. As a player, I want every reminder to open in the same advanced editor, so that I can change anything a template set up.
 11. As a player, I want to add several triggers to one reminder (any fires it), so that "bank or mailbox" is one reminder.
 12. As a player, I want to add several conditions (all must hold), so that I can narrow when it fires.
@@ -58,7 +58,7 @@ RemindMe lets each character keep its own list of reminders, made on purpose, qu
 
 - **Storage** (ADR 0001): `RemindMeDB = { characters = { ["Name-Realm"] = { reminders, state, trainerZones, lastClassTrainLevel, class, faction } }, settings = { sound, minimap }, zones = { [name] = true }, windows = {...}, report }`. No per-character saved variables file.
 - **Reminder data**: `{ id, text, enabled, triggers = { {type, ...} }, conditions = { {type, ...} }, ["repeat"] = { mode, minutes }, sound, flash }`. Unknown types never match (forward compatible).
-- **Core (pure, tested)**: `Rules` (matching, repeat, Done/Not now state), `Places` (entering semantics, trainer cities = table ∪ learned), `Templates` (template → rule), `TrainerCities` (data table), `Store` (character lists, copy, ids, normalize), `Describe` (human-readable summaries of triggers/conditions).
+- **Core (pure, tested)**: `Rules` (matching, entering semantics, repeat, Done/Not now state), `Templates` (one per trigger type → rule), `TrainerCities` (data table), `Store` (character lists, copy, ids, normalize), `Describe` (human-readable summaries of triggers/conditions).
 - **Game**: `Main` (saved variables, events → facts → due reminders, combat hold), `Alert` (Reminders window, sound, flash, chat), `Manager` (list + editor + templates + copy + options), `MinimapButton`, `Report`. Shared `Skin.lua` copied unchanged from the other addons.
 - **Editor controls**: no dropdowns (none verified on Forever); choices are buttons that cycle through options, plus text inputs and "Use where I am / Use my target" buttons.
 - **Trainer detection**: `TRAINER_SHOW` + `IsTradeskillTrainer()` when present; profession from the trainer's skill line when available (unverified on Forever).
