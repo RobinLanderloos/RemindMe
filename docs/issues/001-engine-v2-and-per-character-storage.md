@@ -8,7 +8,7 @@ docs/prd/remindme-v1.md
 
 ## State
 
-Open
+Completed (outside the game; in-game checks in 008)
 
 ## What to build
 
@@ -16,11 +16,11 @@ Rework the scaffold to the agreed model end to end: per-character lists in `Remi
 
 ## Acceptance criteria
 
-- [ ] `Rules.Matches` fires on any trigger, all conditions; unknown types never match
-- [ ] Zone/subzone/trainer-city triggers fire only when arriving from outside (prevZone/prevSubzone in facts); /reload records the place without firing; login counts
-- [ ] Repeat modes every/session/cooldown(minutes)/untilDone; `Rules.Done` and `Rules.NotNow` (session snooze)
-- [ ] `Store` creates the character's entry, normalizes reminders, assigns ids; lists start empty
-- [ ] Unit and smoke tests pass
+- [x] `Rules.Matches` fires on any trigger, all conditions; unknown types never match
+- [x] Zone/subzone/trainer-city triggers fire only when arriving from outside (prevZone/prevSubzone in facts); /reload records the place without firing; login counts
+- [x] Repeat modes every/session/cooldown(minutes)/untilDone; `Rules.Done` and `Rules.NotNow` (session snooze)
+- [x] `Store` creates the character's entry, normalizes reminders, assigns ids; lists start empty
+- [x] Unit and smoke tests pass
 
 ## Blocked by
 

@@ -1,12 +1,23 @@
 ## Interface: 16001
 ## Title: RemindMe
-## Notes: Reminders built from triggers, conditions and actions: train spells in town, buy things at the auction house.
-## Version: 0.0.1
+## Notes: Reminders from triggers and conditions: train spells in town, buy things at the auction house, notes for places and NPCs.
+## Version: 0.1.0
+## OptionalDeps: Questie
 ## SavedVariables: RemindMeDB
-## SavedVariablesPerCharacter: RemindMeCharDB
 
 Locales\enUS.lua
 Core\Rules.lua
-Core\Presets.lua
+Core\Store.lua
+Core\TrainerCities.lua
+Core\Templates.lua
+Core\Describe.lua
+Core\MinimapMath.lua
+Game\Skin.lua
 Game\Report.lua
+Game\UI.lua
 Game\Main.lua
+Game\Alert.lua
+Game\Editor.lua
+Game\Manager.lua
+Game\MinimapButton.lua
+Game\Debug.lua

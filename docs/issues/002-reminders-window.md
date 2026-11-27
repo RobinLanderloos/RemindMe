@@ -8,7 +8,7 @@ docs/prd/remindme-v1.md
 
 ## State
 
-Open
+Completed (outside the game; in-game checks in 008)
 
 ## What to build
 
@@ -16,11 +16,11 @@ The alert side: one stock-UI Reminders window listing fired reminders (one row e
 
 ## Acceptance criteria
 
-- [ ] Rows for every due reminder; firing the same reminder twice doesn't duplicate its row
-- [ ] Done marks untilDone reminders done; Not now snoozes for the session; both remove the row
-- [ ] Sound (if the reminder and the global setting allow) and flash when set
-- [ ] Combat hold verified in the smoke test
-- [ ] Scroll, resize grip, saved geometry, Escape closes
+- [x] Rows for every due reminder; firing the same reminder twice doesn't duplicate its row
+- [x] Done marks untilDone reminders done; Not now snoozes for the session; both remove the row
+- [x] Sound (if the reminder and the global setting allow) and flash when set
+- [x] Combat hold verified in the smoke test
+- [x] Scroll, resize grip, saved geometry, Escape closes
 
 ## Blocked by
 

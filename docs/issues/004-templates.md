@@ -8,7 +8,7 @@ docs/prd/remindme-v1.md
 
 ## State
 
-Open
+Completed (outside the game; in-game checks in 008)
 
 ## What to build
 
@@ -16,9 +16,9 @@ Open
 
 ## Acceptance criteria
 
-- [ ] Core `Templates.Make(kind, params)` produces valid rules; unit tested per template
-- [ ] Shopping row text shows "have/need in bags"; the reminder stops once enough is carried
-- [ ] "Use where I am" and "Use my target" fill the fields
+- [x] Core `Templates.Make(kind, params)` produces valid rules; unit tested per template
+- [x] Shopping row text shows "have/need in bags"; the reminder stops once enough is carried
+- [x] "Use where I am" and "Use my target" fill the fields
 
 ## Blocked by
 

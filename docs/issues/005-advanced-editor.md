@@ -8,7 +8,7 @@ docs/prd/remindme-v1.md
 
 ## State
 
-Open
+Completed (outside the game; in-game checks in 008)
 
 ## What to build
 
@@ -16,9 +16,9 @@ Editor pane for the selected reminder: text, list of triggers with + Add / remov
 
 ## Acceptance criteria
 
-- [ ] Every trigger and condition type can be added, edited and removed
-- [ ] Changes save immediately and show in the list summary
-- [ ] Editor scrolls when the trigger/condition lists grow
+- [x] Every trigger and condition type can be added, edited and removed
+- [x] Changes save immediately and show in the list summary
+- [x] Editor scrolls when the trigger/condition lists grow
 
 ## Blocked by
 

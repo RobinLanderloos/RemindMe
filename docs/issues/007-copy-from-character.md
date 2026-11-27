@@ -8,7 +8,7 @@ docs/prd/remindme-v1.md
 
 ## State
 
-Open
+Completed (outside the game; in-game checks in 008)
 
 ## What to build
 
@@ -16,8 +16,8 @@ Open
 
 ## Acceptance criteria
 
-- [ ] `Store.Copy(from, to, ids)` unit tested (new ids, no shared tables)
-- [ ] Manager button works in the smoke test
+- [x] `Store.Copy(from, to, ids)` unit tested (new ids, no shared tables)
+- [x] Manager button works in the smoke test
 
 ## Blocked by
 

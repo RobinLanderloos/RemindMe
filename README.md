@@ -2,18 +2,18 @@
 
 Made mainly for me and my friends. It's shared in case it's useful to others too, but expect it to follow our needs first.
 
-A WoW Forever addon that reminds you of things at the right moment: train new class spells when you enter a capital, train your profession when it nears its cap, buy that one item when you open the auction house.
+A WoW Forever addon that reminds you of things at the right moment: train new class spells when you enter a city with your class trainer, train your profession when it nears its cap, buy that one item when you open the auction house, or leave yourself a note for a place or an NPC.
 
-Every reminder is a small rule:
+Each character has its own list. A reminder has:
 
-- **Trigger**: when to check (enter a zone, open the auction house / vendor / trainer / bank / mailbox, level up, log in)
-- **Conditions**: whether it applies now (class, level, spells due, profession near cap, item count)
-- **Action**: what you see (popup, chat line, on-screen text, sound)
+- **Triggers** (any one fires it): entering a zone or subzone, entering a city with your class trainer, a trainer window opening, talking to an NPC, the auction house / vendor / bank / mailbox opening, levelling up, logging in.
+- **Conditions** (all must hold): class spells due, a profession near its cap, fewer than N of an item in your bags, level at least / below, not in an instance.
+- **Repeat**: every time, once per session, at most every N minutes, or until you mark it done.
 
-Status: early scaffold. Two starter rules (class training, profession training) print to chat. See `docs/prd/remindme-v1.md` for the plan.
+Fired reminders appear in one small window with **Done** and **Not now**, with an optional sound and on-screen flash. Nothing pops up in combat; it waits until the fight is over. RemindMe only reminds: it never buys, trains or clicks for you.
 
 ## Commands
 
-- `/remindme list` shows the rules
-- `/remindme test` shows every reminder once
-- `/remindme reset` restores the starter rules
+- `/remindme` (or `/rmd`) opens the manager: make reminders from templates, edit them, copy them from another character
+- `/remindme add <text>` reminds you with that text whenever you enter the current zone
+- `/remindme list`, `/remindme minimap`, `/remindme debug`

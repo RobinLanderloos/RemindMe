@@ -86,38 +86,53 @@ local function runTimers()
   end
 end
 
--- The game globals the addon touches. Add what your files need.
+-- The game globals the addon touches.
+local G = { zone = "Durotar", subzone = "Razor Hill", level = 12, combat = false, npc = nil, target = nil,
+  tradeskill = false, items = {}, sounds = 0, flashes = {}, cursor = { 0, 0 } }
 _G.CreateFrame = function(_, name, parent)
   local w = newWidget(parent)
   rawset(w, "name", name)
+  if name then _G[name] = w end
   return w
 end
 _G.UIParent = newWidget()
+_G.Minimap = newWidget(); Minimap:SetSize(140, 140)
 _G.GameTooltip = newWidget()
 _G.UISpecialFrames = {}
 _G.tinsert = table.insert
 _G.C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
-_G.InCombatLockdown = function() return false end
+_G.InCombatLockdown = function() return G.combat end
+_G.UnitAffectingCombat = function() return G.combat end
 _G.SlashCmdList = {}
 _G.GetBuildInfo = function() return "1.60.1", "70938", "Nov 1 2026", 16001 end
 _G.time = function() return 1763100000 end
-_G.Settings = {
-  RegisterCanvasLayoutCategory = function() return newWidget() end,
-  RegisterAddOnCategory = function() end,
-  OpenToCategory = function() end,
-}
-_G[ADDON .. "DB"] = nil -- or a table to simulate saved settings
-local zone, level, combat = "Durotar", 12, false
-_G.InCombatLockdown = function() return combat end
-_G.GetZoneText = function() return zone end
-_G.GetSubZoneText = function() return "" end
+_G.GetTime = function() return 100 end
+_G.GetZoneText = function() return G.zone end
+_G.GetSubZoneText = function() return G.subzone end
+_G.IsInInstance = function() return false end
 _G.UnitClass = function() return "Warrior", "WARRIOR" end
-_G.UnitLevel = function() return level end
-_G.UnitName = function() return "Tester" end
+_G.UnitLevel = function() return G.level end
+_G.UnitName = function(unit)
+  if unit == "npc" then return G.npc end
+  if unit == "target" then return G.target end
+  return "Tester"
+end
+_G.UnitFullName = function() return "Tester", "Realm" end
+_G.UnitFactionGroup = function() return "Horde" end
 _G.GetProfessions = function() return 1, nil end
 _G.GetProfessionInfo = function() return "Mining", nil, 148, 150 end
-_G.IsTradeskillTrainer = function() return false end
-_G.C_Item = { GetItemCount = function() return 0 end }
+_G.IsTradeskillTrainer = function() return G.tradeskill end
+_G.GetNumTrainerServices = function() return 1 end
+_G.GetTrainerServiceSkillLine = function() return "Mining" end
+_G.C_Item = { GetItemCount = function(id) return G.items[id] or 0 end, GetItemNameByID = function() return "Silk Cloth" end }
+_G.GetCursorPosition = function() return G.cursor[1], G.cursor[2] end
+_G.hooksecurefunc = function() end
+_G.PlaySound = function() G.sounds = G.sounds + 1 end
+_G.SOUNDKIT = { RAID_WARNING = 8959 }
+_G.RaidWarningFrame = newWidget()
+_G.RaidNotice_AddMessage = function(_, text) G.flashes[#G.flashes + 1] = text end
+_G.ChatTypeInfo = { RAID_WARNING = { r = 1, g = 0.5, b = 0 } }
+_G.RemindMeDB = { rules = { { id = "old" } } } -- the scaffold's shape, to be migrated
 
 -- Load the addon like the client does.
 local ns = {}
@@ -126,10 +141,6 @@ for _, file in ipairs(files) do
   if not chunk then error("the .toc lists a file that does not load: " .. tostring(err)) end
   chunk(ADDON, ns)
 end
-level = 10
-fire("ADDON_LOADED", ADDON)
-level = 12
-fire("PLAYER_ENTERING_WORLD", true, false)
 
 local failed = 0
 local function check(name, condition, detail)
@@ -139,41 +150,176 @@ local function check(name, condition, detail)
   end
 end
 
--- Capture chat output of slash commands.
+-- Capture chat output.
 local said = {}
 local realPrint = print
-local function slash(command, message)
+local function capture(fn, ...)
   said = {}
   _G.print = function(text) said[#said + 1] = tostring(text) end
-  local ok, err = pcall(SlashCmdList[command], message)
+  local ok, err = pcall(fn, ...)
   _G.print = realPrint
-  return ok, ok and table.concat(said, "\n") or tostring(err)
-end
-
-local function fireSaid(event, ...)
-  said = {}
-  _G.print = function(text) said[#said + 1] = tostring(text) end
-  fire(event, ...)
-  _G.print = realPrint
+  if not ok then failed = failed + 1; realPrint("ERROR  " .. tostring(err)) end
   return table.concat(said, "\n")
 end
+local function slash(msg) return capture(SlashCmdList.REMINDME, msg) end
+local function event(name, ...) return capture(fire, name, ...) end
+local function click(w, mouse)
+  if not (w and w.scripts.OnClick) then failed = failed + 1; realPrint("ERROR  no OnClick: " .. debug.traceback()); return "" end
+  return capture(w.scripts.OnClick, w, mouse or "LeftButton")
+end
+local function typeInto(w, text) w:SetText(text); return capture(w.scripts.OnTextChanged, w, true) end
+local function hasText(text) return function(w) return rawget(w, "text") == text end end
 
-check("starter rules are saved", RemindMeDB and #RemindMeDB.rules == 2)
-local out = fireSaid("ZONE_CHANGED_NEW_AREA")
-check("nothing outside a capital", out == "", out)
-zone = "Orgrimmar"
-out = fireSaid("ZONE_CHANGED_NEW_AREA")
-check("class training reminder in Orgrimmar", out:find("class spells", 1, true) ~= nil, out)
-check("profession reminder in Orgrimmar", out:find("profession", 1, true) ~= nil, out)
-out = fireSaid("ZONE_CHANGED_NEW_AREA")
-check("cooldown keeps it quiet the second time", out == "", out)
-fireSaid("TRAINER_SHOW")
-check("trainer visit records the level", RemindMeCharDB.lastClassTrainLevel == 12)
-local ok, list = slash("REMINDME", "list")
-check("/remindme list shows the rules", ok and list:find("ZONE_ENTER", 1, true) ~= nil, list)
--- Checks go here, e.g.:
--- local ok, out = slash("ADDONNAME", "help")
--- check("/x help lists the commands", ok and out:find("/x", 1, true) ~= nil, out)
+-- Load and log in
+G.level = 10
+event("ADDON_LOADED", ADDON)
+event("PLAYER_LOGIN")
+local out = event("PLAYER_ENTERING_WORLD", true, false)
+check("old shared list dropped", RemindMeDB.rules == nil)
+local char = RemindMeDB.characters["Tester-Realm"]
+check("character entry made, empty (no starter reminders)", char and #char.reminders == 0)
+check("nothing said on an empty login", out == "", out)
+check("minimap button built", _G.RemindMeMinimapButton ~= nil)
+G.level = 12
+
+-- Manager opens; class spells template in one click
+slash("")
+local manager = ns.Manager.Frame()
+check("/remindme opens the manager", manager and manager:IsShown())
+click(manager.newBtn)
+check("template list shown", ns.Manager.Mode() == "templates")
+click(find(hasText(ns.L.TPL_CLASS_SPELLS)))
+check("class spells reminder created", #char.reminders == 1 and char.reminders[1].triggers[1].type == "TRAINER_CITY")
+check("editor shows it", ns.Manager.Mode() == "editor" and ns.Editor.Top().text:GetText() == ns.L.T_CLASS_SPELLS_TEXT)
+
+-- No trainer city known yet: quiet. Opening the class trainer teaches it.
+G.zone, G.subzone = "Orgrimmar", "Valley of Honor"
+out = event("ZONE_CHANGED_NEW_AREA")
+check("no trainer city known yet: quiet", out == "", out)
+G.npc = "Sorek"
+event("TRAINER_SHOW")
+check("class trainer learned", char.trainerZones.Orgrimmar == true and char.lastClassTrainLevel == 12, tostring(char.lastClassTrainLevel))
+
+-- Level up, leave and come back: fires once on arriving
+G.level = 14
+G.zone, G.subzone = "Durotar", "Razor Hill"
+event("ZONE_CHANGED_NEW_AREA")
+G.zone, G.subzone = "Orgrimmar", "Valley of Strength"
+out = event("ZONE_CHANGED_NEW_AREA")
+check("class spells reminder on entering Orgrimmar", out:find(ns.L.T_CLASS_SPELLS_TEXT, 1, true) ~= nil, out)
+local alert = ns.Alert.Frame()
+check("reminders window open with one row", alert and alert:IsShown() and #ns.Alert.Shown() == 1)
+check("sound played", G.sounds == 1)
+G.subzone = "Valley of Honor"
+out = event("ZONE_CHANGED")
+check("walking between subzones doesn't re-fire", out == "", out)
+
+-- Not now closes the row and keeps it quiet this session
+click(ns.Alert.Row(1).notNow)
+check("row gone, window closed", #ns.Alert.Shown() == 0 and not alert:IsShown())
+G.zone = "Durotar"; event("ZONE_CHANGED_NEW_AREA"); G.zone = "Orgrimmar"
+out = event("ZONE_CHANGED_NEW_AREA")
+check("Not now silences it for the session", out == "", out)
+
+-- /reload inside the city doesn't fire; a fresh login does
+ns.Main._Reset()
+out = event("PLAYER_ENTERING_WORLD", false, true)
+check("/reload fires nothing", out == "", out)
+ns.Main._Reset()
+out = event("PLAYER_ENTERING_WORLD", true, false)
+check("login inside the city counts as entering", out:find(ns.L.T_CLASS_SPELLS_TEXT, 1, true) ~= nil, out)
+click(ns.Alert.Row(1).done)
+
+-- Shopping template via the form; the AH opening in combat waits
+click(manager.newBtn)
+click(find(hasText(ns.L.TPL_SHOPPING)))
+check("form shown", ns.Manager.Mode() == "form")
+local form = ns.Manager.Form()
+click(form.create)
+check("form refuses a missing item", #char.reminders == 1 and form.error:GetText() ~= "", form.error:GetText())
+typeInto(form.fields.item.input, "4306")
+form.fields.amount.input:SetText("20")
+click(form.create)
+local shop = char.reminders[2]
+check("shopping reminder created", shop and shop.text == "Buy Silk Cloth x20." and shop["repeat"].mode == "untilDone", shop and shop.text)
+G.items[4306] = 5
+G.combat = true
+out = event("AUCTION_HOUSE_SHOW")
+check("held during combat", out == "" and #ns.Alert.Shown() == 0, out)
+G.combat = false
+out = event("PLAYER_REGEN_ENABLED")
+check("shown after combat", out:find("Silk Cloth", 1, true) ~= nil and #ns.Alert.Shown() == 1, out)
+check("row shows bag progress", ns.Alert.Row(1).note:GetText() == "5/20 in bags", ns.Alert.Row(1).note:GetText())
+click(ns.Alert.Row(1).done)
+out = event("AUCTION_HOUSE_SHOW")
+check("Done stops an until-done reminder", out == "", out)
+
+-- Advanced editor: add a trigger, change its type, fill it, add a condition
+ns.Manager.Select(shop.id)
+click(ns.Editor.Top().addTrigger)
+check("trigger added", #shop.triggers == 2 and shop.triggers[2].type == "ZONE")
+click(ns.Editor.TriggerRow(2).here)
+check("Where I am fills the zone", shop.triggers[2].values and shop.triggers[2].values[1] == "Orgrimmar")
+click(ns.Editor.TriggerRow(2).type) -- ZONE -> SUBZONE
+check("type cycles", shop.triggers[2].type == "SUBZONE", shop.triggers[2].type)
+click(ns.Editor.TriggerRow(2).type) -- -> TRAINER_CITY
+click(ns.Editor.TriggerRow(2).type) -- -> TRAINER
+click(ns.Editor.TriggerRow(2).sub)  -- ANY -> CLASS
+check("trainer kind set", shop.triggers[2].type == "TRAINER" and shop.triggers[2].trainer == "CLASS")
+click(ns.Editor.Top().addCondition)
+typeInto(ns.Editor.ConditionRow(2).input2, "20")
+check("condition added and edited", shop.conditions[2] and shop.conditions[2].type == "LEVEL_AT_LEAST" and shop.conditions[2].value == 20)
+local summary = ns.Manager.Row(2).summary:GetText() or ""
+check("summary in the list", summary:find("class trainer opens", 1, true) ~= nil, summary)
+click(ns.Editor.ConditionRow(2).remove)
+check("condition removed", #shop.conditions == 1)
+typeInto(ns.Editor.Top().text, "Buy cloth")
+check("text saved", shop.text == "Buy cloth")
+click(ns.Editor.Top()["repeat"])
+check("repeat cycles untilDone -> every", shop["repeat"].mode == "every", shop["repeat"].mode)
+
+-- NPC reminder fires once per conversation (gossip, then vendor)
+local npcR = ns.Manager.Create("NPC_MESSAGE", { npc = "Krazek", text = "Get the quest" })
+G.npc = "Krazek"
+out = event("GOSSIP_SHOW")
+check("talking to an NPC fires", out:find("Get the quest", 1, true) ~= nil, out)
+out = event("MERCHANT_SHOW")
+check("same conversation doesn't fire twice", out == "", out)
+
+-- Toggle off and delete
+ns.Manager.Select(npcR.id)
+local rowN = ns.Manager.Row(3)
+rowN.check:SetChecked(false); click(rowN.check)
+check("tick switches it off", npcR.enabled == false)
+click(ns.Editor.Top().delete)
+check("delete removes it", #char.reminders == 2)
+
+-- Copy from another character
+RemindMeDB.characters["Alt-Realm"] = ns.Store.NormalizeCharacter({ reminders = { { text = "alt one", triggers = { { type = "LOGIN" } } } } })
+capture(ns.Manager.CopyFrom, "Alt-Realm")
+check("copied from alt", #char.reminders == 3 and char.reminders[3].text == "alt one")
+
+-- Resize grip saves geometry
+local grip = manager.grip
+G.cursor = { 0, 0 }
+capture(grip.scripts.OnMouseDown, grip)
+G.cursor = { 100, -100 }
+capture(grip.scripts.OnUpdate, grip)
+capture(grip.scripts.OnMouseUp, grip)
+local geo = RemindMeDB.windows.RemindMeManager
+check("manager size saved", geo and geo.width == 780 and geo.height == 540, geo and (tostring(geo.width) .. "x" .. tostring(geo.height)))
+
+-- Slash commands
+out = slash("list")
+check("/remindme list", out:find("Buy cloth", 1, true) ~= nil, out)
+out = slash("add Sell greys")
+check("/remindme add", #char.reminders == 4 and char.reminders[4].triggers[1].values[1] == "Orgrimmar", out)
+slash("debug")
+check("/remindme debug writes the report", type(RemindMeDB.report) == "table" and #RemindMeDB.report > 3)
+out = slash("research")
+check("/remindme research without Questie says so", out:find("Questie", 1, true) ~= nil, out)
+slash("minimap")
+check("/remindme minimap hides", RemindMeDB.settings.minimap.hide == true)
 
 io.write(failed == 0 and "load check passed\n" or (failed .. " load checks failed\n"))
 os.exit(failed == 0 and 0 or 1)

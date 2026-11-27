@@ -8,7 +8,7 @@ docs/prd/remindme-v1.md
 
 ## State
 
-Open
+In progress: `/remindme research` and learning are built; the table is empty until the research has been run in the client and pasted in.
 
 ## What to build
 
@@ -17,8 +17,8 @@ Open
 ## Acceptance criteria
 
 - [ ] Table source documented in the file header
-- [ ] `Places.TrainerCities(class, faction, learned)` = table ∪ learned; unit tested
-- [ ] Trainer kind detection guarded (`IsTradeskillTrainer` may be missing)
+- [x] `TrainerCities.For(class, faction, learned)` = table ∪ learned; unit tested
+- [x] Trainer kind detection guarded (`IsTradeskillTrainer` may be missing)
 
 ## Blocked by
 

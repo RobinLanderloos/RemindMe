@@ -1,0 +1,141 @@
+-- Saved data: one reminder list per character, kept in the account-wide
+-- RemindMeDB so other characters' lists can be copied (ADR 0001). Pure Lua.
+--   RemindMeDB = {
+--     characters = { ["Name-Realm"] = { reminders = {}, state = {}, nextID = 1,
+--       trainerZones = { [zone] = true }, lastClassTrainLevel, class, faction } },
+--     settings = { sound = true, minimap = { angle, hide } },
+--     zones = { [name] = true },   -- known zone and subzone names
+--     windows = { [name] = { point, relPoint, x, y, width, height } },
+--     report = { lines },
+--   }
+local addonName, ns = ...
+
+local Store = {}
+ns.Store = Store
+
+local REPEAT_MODES = { every = true, session = true, cooldown = true, untilDone = true }
+
+local function tableOr(v) return type(v) == "table" and v or {} end
+
+function Store.Key(name, realm)
+  return (name or "?") .. "-" .. (realm or "?")
+end
+
+function Store.Normalize(db)
+  db = tableOr(db)
+  db.rules = nil -- the scaffold's shared list (before ADR 0001)
+  db.characters = tableOr(db.characters)
+  db.settings = tableOr(db.settings)
+  if db.settings.sound == nil then db.settings.sound = true end
+  db.settings.minimap = tableOr(db.settings.minimap)
+  db.zones = tableOr(db.zones)
+  db.windows = tableOr(db.windows)
+  for _, char in pairs(db.characters) do Store.NormalizeCharacter(char) end
+  return db
+end
+
+function Store.NormalizeCharacter(char)
+  char.reminders = tableOr(char.reminders)
+  char.state = tableOr(char.state)
+  char.trainerZones = tableOr(char.trainerZones)
+  char.nextID = tonumber(char.nextID) or 1
+  local kept = {}
+  for _, r in ipairs(char.reminders) do
+    if type(r) == "table" then kept[#kept + 1] = Store.NormalizeReminder(r) end
+  end
+  char.reminders = kept
+  return char
+end
+
+function Store.NormalizeReminder(r)
+  r.text = type(r.text) == "string" and r.text or ""
+  if r.enabled == nil then r.enabled = true end
+  r.triggers = tableOr(r.triggers)
+  r.conditions = tableOr(r.conditions)
+  local rep = tableOr(r["repeat"])
+  if not REPEAT_MODES[rep.mode] then rep.mode = "every" end
+  if rep.mode == "cooldown" then rep.minutes = tonumber(rep.minutes) or 30 end
+  r["repeat"] = rep
+  return r
+end
+
+-- The character's entry, created empty on first use (no starter reminders).
+function Store.Character(db, key)
+  local char = db.characters[key]
+  if not char then
+    char = Store.NormalizeCharacter({})
+    db.characters[key] = char
+  end
+  return char
+end
+
+function Store.Add(char, reminder)
+  reminder = Store.NormalizeReminder(reminder)
+  reminder.id = "r" .. char.nextID
+  char.nextID = char.nextID + 1
+  char.reminders[#char.reminders + 1] = reminder
+  return reminder
+end
+
+function Store.Find(char, id)
+  for i, r in ipairs(char.reminders) do
+    if r.id == id then return r, i end
+  end
+end
+
+function Store.Remove(char, id)
+  local _, i = Store.Find(char, id)
+  if i then table.remove(char.reminders, i) end
+  char.state[id] = nil
+end
+
+local function deepCopy(v)
+  if type(v) ~= "table" then return v end
+  local out = {}
+  for k, x in pairs(v) do out[k] = deepCopy(x) end
+  return out
+end
+Store.DeepCopy = deepCopy
+
+-- Copy reminders (all, or those in ids) with new ids and fresh state.
+function Store.Copy(from, to, ids)
+  local wanted
+  if ids then
+    wanted = {}
+    for _, id in ipairs(ids) do wanted[id] = true end
+  end
+  local copied = {}
+  for _, r in ipairs(from.reminders) do
+    if not wanted or wanted[r.id] then
+      local c = deepCopy(r)
+      c.id = nil
+      copied[#copied + 1] = Store.Add(to, c)
+    end
+  end
+  return copied
+end
+
+-- Other characters that have reminders, sorted by name.
+function Store.Others(db, key)
+  local list = {}
+  for k, char in pairs(db.characters) do
+    if k ~= key and #char.reminders > 0 then list[#list + 1] = k end
+  end
+  table.sort(list)
+  return list
+end
+
+-- Remember a zone or subzone name for the editor's "Known…" list.
+function Store.Remember(db, name)
+  if type(name) == "string" and name ~= "" then db.zones[name] = true end
+end
+
+function Store.KnownZones(db, filter)
+  filter = filter and filter:lower() or ""
+  local list = {}
+  for name in pairs(db.zones) do
+    if filter == "" or name:lower():find(filter, 1, true) then list[#list + 1] = name end
+  end
+  table.sort(list)
+  return list
+end

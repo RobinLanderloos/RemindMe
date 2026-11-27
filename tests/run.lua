@@ -4,7 +4,7 @@
 -- and the shared namespace table as its `...`.
 local ADDON = "RemindMe"
 local ns = {}
-for _, file in ipairs({ "Locales/enUS.lua", "Core/Rules.lua", "Core/Presets.lua" }) do
+for _, file in ipairs({ "Locales/enUS.lua", "Core/Rules.lua", "Core/Store.lua", "Core/TrainerCities.lua", "Core/Templates.lua", "Core/Describe.lua", "Core/MinimapMath.lua" }) do
   assert(loadfile(file))(ADDON, ns)
 end
 
@@ -28,13 +28,10 @@ end
 
 -- More test files get the namespace and the helpers:
 --   local ns, test, eq = ...
-for _, file in ipairs({ "tests/rules_test.lua" }) do
+for _, file in ipairs({ "tests/rules_test.lua", "tests/core_test.lua" }) do
   assert(loadfile(file))(ns, test, eq)
 end
 
-test("example", function()
-  eq(1 + 1, 2)
-end)
 
 print(string.format("%d passed, %d failed", passed, failed))
 os.exit(failed == 0 and 0 or 1)
