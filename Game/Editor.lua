@@ -1,6 +1,6 @@
 -- The advanced editor for the selected reminder (ADR 0002, 0004): text,
 -- on/off, repeat, sound, flash, any-of triggers and all-of conditions.
--- Every change saves at once. Type choices are cycle buttons.
+-- Every change saves at once. Choices are picked from lists (ADR 0009).
 local addonName, ns = ...
 local L, UI, Store, Templates = ns.L, ns.UI, ns.Store, ns.Templates
 
@@ -8,7 +8,7 @@ local Editor = {}
 ns.Editor = Editor
 
 local ROW_H = 28
-local TRIGGER_TYPES = { "ZONE", "TRAINER_CITY", "TRAINER", "NPC", "WINDOW", "LEVEL_UP", "LOGIN" }
+local TRIGGER_TYPES = { "ZONE", "TRAINER_CITY", "TRAINER", "PROFESSION_TRAINER_CITY", "NPC", "WINDOW", "LEVEL_UP", "LOGIN" }
 local CONDITION_TYPES = { "CLASS_TRAINING_DUE", "PROFESSION_NEAR_CAP", "ITEM_COUNT_BELOW", "LEVEL_AT_LEAST",
   "LEVEL_BELOW", "NOT_IN_INSTANCE" }
 local REPEATS = { "every", "session", "cooldown", "untilDone" }
@@ -36,16 +36,21 @@ local function names(list) return type(list) == "table" and table.concat(list, "
 local function newRow(isTrigger)
   local row = CreateFrame("Frame", nil, child)
   row:SetHeight(ROW_H)
-  row.type = UI.Cycle(row, 150, options(isTrigger and TRIGGER_TYPES or CONDITION_TYPES, isTrigger and "TT_" or "CT_"),
+  row.type = UI.Select(row, 150, isTrigger and L.E_TRIGGER_TYPE or L.E_CONDITION_TYPE, options(isTrigger and TRIGGER_TYPES or CONDITION_TYPES, isTrigger and "TT_" or "CT_"),
     function(v) row.onType(v) end)
   row.type:SetPoint("LEFT", 0, 0)
-  row.sub = UI.Cycle(row, 120, {}, function(v) row.onSub(v) end)
+  row.sub = UI.Select(row, 120, "", {}, function(v) row.onSub(v) end)
   row.input = UI.Input(row, 150, function(text) row.onInput(text) end)
+  row.choice = UI.Choice(row, 130, L.E_PROFESSION, function(cur) return row.choiceItems(cur) end,
+    function(v) row.onChoice(v) end)
   row.input2 = UI.Input(row, 40, function(text) row.onInput2(text) end)
   row.label2 = UI.Label(row, nil, "GameFontDisableSmall")
   row.here = UI.Button(row, L.E_HERE, 76, function() row.onHere() end)
   row.known = UI.Button(row, L.E_KNOWN, 64, function(self) row.onKnown(self) end)
   row.target = UI.Button(row, L.E_TARGET, 70, function() row.onTarget() end)
+  row.add = UI.Button(row, L.E_ADD, 56, function(self) row.onAdd(self) end)
+  row.removeName = UI.Button(row, L.E_REMOVE_NAME, 72, function(self) row.onRemoveName(self) end)
+  row.bags = UI.Button(row, L.E_BAGS, 90, function(self) row.onBags(self) end)
   row.note = UI.Label(row, nil, "GameFontDisableSmall")
   row.note:SetWordWrap(false)
   row.remove = UI.Button(row, L.E_REMOVE, 24, function() row.onRemove() end)
@@ -54,7 +59,7 @@ local function newRow(isTrigger)
   return row
 end
 
-local PARTS = { "sub", "input", "input2", "label2", "here", "known", "target", "note" }
+local PARTS = { "sub", "choice", "input", "bags", "input2", "label2", "here", "known", "target", "add", "removeName", "note" }
 
 -- Lay out visible parts left to right after the type button.
 local function place(row, list)
@@ -77,6 +82,14 @@ local function addName(entry, name)
   entry.values[#entry.values + 1] = name
 end
 
+-- Profession from the pick list (ADR 0009); none = any profession.
+local function professionChoice(row, entry)
+  row.choice.emptyLabel = L.E_ANY_PROFESSION
+  row.choice:SetValue(entry.profession)
+  row.choiceItems = function(cur) return ns.Main.ProfessionItems(cur, L.E_ANY_PROFESSION) end
+  row.onChoice = function(v) entry.profession = v; changed(true) end
+end
+
 local function configure(row, entry, list, index, isTrigger)
   row.type:SetValue(entry.type)
   row.acceptItem = false
@@ -87,46 +100,65 @@ local function configure(row, entry, list, index, isTrigger)
   row.onRemove = function() table.remove(list, index); changed(true) end
   local t = entry.type
   if t == "ZONE" or t == "SUBZONE" or t == "NPC" then
-    row.input:SetText(names(entry.values))
-    row.onInput = function(text) entry.values = Templates.SplitNames(text); changed() end
+    -- picked, never typed (ADR 0009): the names show in the note
+    entry.values = type(entry.values) == "table" and entry.values or {}
+    row.note:SetText(#entry.values > 0 and names(entry.values) or L.E_NONE_PICKED)
+    row.onRemoveName = function(anchor) UI.PickRemove(anchor, entry.values, function() changed(true) end) end
     if t == "NPC" then
       row.onTarget = function() addName(entry, UnitName("target")); changed(true) end
-      place(row, { "input", "target" })
+      row.onAdd = function(anchor) ns.Main.PickNpc(anchor, function(n) addName(entry, n); changed(true) end) end
+      place(row, { "target", "add", "removeName", "note" })
     else
       row.onHere = function() addName(entry, t == "SUBZONE" and GetSubZoneText() or GetZoneText()); changed(true) end
       row.onKnown = function(anchor)
         ns.PlacePicker.Show(anchor, function(n) addName(entry, n); changed(true) end)
       end
-      place(row, { "input", "here", "known" })
+      place(row, { "here", "known", "removeName", "note" })
     end
   elseif t == "TRAINER_CITY" then
     local cities = ns.Main.TrainerCities()
     row.note:SetText(#cities > 0 and table.concat(cities, ", ") or L.D_TRAINER_CITY)
     place(row, { "note" })
+  elseif t == "PROFESSION_TRAINER_CITY" then
+    local function note()
+      local map = ns.TrainerCities.ByProfession(ns.Main.ProfessionTrainers())
+      local prof = entry.profession and entry.profession:lower()
+      local cities = {}
+      if prof then
+        cities = map[prof] or {}
+      else
+        for _, list in pairs(map) do for _, c in ipairs(list) do cities[#cities + 1] = c end end
+        table.sort(cities)
+      end
+      row.note:SetText(#cities > 0 and table.concat(cities, ", ") or L.D_PROF_TRAINER_NONE)
+    end
+    professionChoice(row, entry)
+    note()
+    place(row, { "choice", "note" })
   elseif t == "TRAINER" then
+    row.sub.title = L.F_TRAINER
     row.sub.options = options({ "ANY", "CLASS", "PROFESSION" }, "TR_")
     row.sub:SetValue(entry.trainer or "ANY")
     row.onSub = function(v) entry.trainer = v; if v ~= "PROFESSION" then entry.profession = nil end; changed(true) end
     if entry.trainer == "PROFESSION" then
-      row.input:SetText(entry.profession or "")
-      row.onInput = function(text) entry.profession = text ~= "" and text or nil; changed() end
-      place(row, { "sub", "input" })
+      professionChoice(row, entry)
+      place(row, { "sub", "choice" })
     else
       place(row, { "sub" })
     end
   elseif t == "WINDOW" then
+    row.sub.title = L.F_WINDOW
     row.sub.options = { { value = "AUCTION", label = L.WINDOW_AUCTION }, { value = "MERCHANT", label = L.WINDOW_MERCHANT },
       { value = "BANK", label = L.WINDOW_BANK }, { value = "MAIL", label = L.WINDOW_MAIL } }
     row.sub:SetValue(entry.window or "AUCTION")
     row.onSub = function(v) entry.window = v; changed() end
     place(row, { "sub" })
   elseif t == "PROFESSION_NEAR_CAP" then
-    row.input:SetText(entry.profession or "")
-    row.onInput = function(text) entry.profession = text ~= "" and text or nil; changed() end
+    professionChoice(row, entry)
     row.label2:SetText(L.E_WITHIN)
     row.input2:SetText(tostring(entry.within or 5))
     row.onInput2 = function(text) entry.within = tonumber(text) or 5; changed() end
-    place(row, { "input", "label2", "input2" })
+    place(row, { "choice", "label2", "input2" })
   elseif t == "ITEM_COUNT_BELOW" then
     row.acceptItem = true
     row.input:SetText(entry.itemID and tostring(entry.itemID) or "")
@@ -135,10 +167,13 @@ local function configure(row, entry, list, index, isTrigger)
       row.note:SetText(n or "")
     end
     row.onInput = function(text) entry.itemID = UI.ItemID(text); itemNote(); changed() end
+    row.onBags = function(anchor)
+      UI.ShowPicker(anchor, L.BAGS_TITLE, ns.Main.BagItems(), function(id) entry.itemID = id; changed(true) end)
+    end
     row.label2:SetText(L.E_AMOUNT)
     row.input2:SetText(tostring(entry.value or 1))
     row.onInput2 = function(text) entry.value = tonumber(text) or 1; changed() end
-    place(row, { "input", "label2", "input2", "note" })
+    place(row, { "bags", "input", "label2", "input2", "note" })
     itemNote()
   elseif t == "LEVEL_AT_LEAST" or t == "LEVEL_BELOW" then
     row.input2:SetText(tostring(entry.value or ""))
@@ -174,7 +209,7 @@ local function build(parent)
 
   top.repeatLabel = UI.Label(child, L.E_REPEAT)
   top.repeatLabel:SetPoint("TOPLEFT", 0, -72)
-  top["repeat"] = UI.Cycle(child, 170, options(REPEATS, "R_"), function(v)
+  top["repeat"] = UI.Select(child, 170, L.E_REPEAT, options(REPEATS, "R_"), function(v)
     current["repeat"] = { mode = v, minutes = v == "cooldown" and 30 or nil }
     changed(true)
   end)

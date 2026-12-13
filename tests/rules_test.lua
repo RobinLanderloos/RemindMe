@@ -40,6 +40,17 @@ test("trainer city trigger uses the facts' city list", function()
   eq(Rules.Matches(r, place("Orgrimmar", "Durotar")), false, "no list")
 end)
 
+test("profession trainer city trigger: named profession, or any", function()
+  local cities = { mining = { "Orgrimmar" }, tailoring = { "Undercity" } }
+  local r = R({ triggers = { { type = "PROFESSION_TRAINER_CITY", profession = "Mining" } } })
+  eq(Rules.Matches(r, place("Orgrimmar", "Durotar", nil, nil, { professionTrainerCities = cities })), true, "mining city")
+  eq(Rules.Matches(r, place("Undercity", "Tirisfal Glades", nil, nil, { professionTrainerCities = cities })), false, "tailoring city")
+  eq(Rules.Matches(r, place("Orgrimmar", "Orgrimmar", nil, nil, { professionTrainerCities = cities })), false, "already there")
+  eq(Rules.Matches(r, place("Orgrimmar", "Durotar")), false, "nothing learned")
+  r = R({ triggers = { { type = "PROFESSION_TRAINER_CITY" } } })
+  eq(Rules.Matches(r, place("Undercity", "Tirisfal Glades", nil, nil, { professionTrainerCities = cities })), true, "any")
+end)
+
 test("trainer trigger: any, class, profession, named profession", function()
   local f = { event = "TRAINER", trainerKind = "PROFESSION", trainerProfession = "Mining" }
   local function m(t) return Rules.Matches(R({ triggers = { t } }), f) end

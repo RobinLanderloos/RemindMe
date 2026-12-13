@@ -12,6 +12,7 @@ ns.Templates = Templates
 Templates.LIST = {
   { key = "ZONE", fields = { "place" } },
   { key = "TRAINER_CITY", fields = {} },
+  { key = "PROFESSION_TRAINER_CITY", fields = { "profession" } },
   { key = "NPC", fields = { "npc" } },
   { key = "TRAINER", fields = { "trainer" } },
   { key = "WINDOW", fields = { "window" } },
@@ -21,9 +22,16 @@ Templates.LIST = {
 
 local function trim(s) return type(s) == "string" and s:match("^%s*(.-)%s*$") or "" end
 
--- Comma-separated names into a list.
+-- Comma-separated names into a list; a list (from a picker) is trimmed.
 function Templates.SplitNames(s)
   local list = {}
+  if type(s) == "table" then
+    for _, v in ipairs(s) do
+      v = trim(v)
+      if v ~= "" then list[#list + 1] = v end
+    end
+    return list
+  end
   for part in trim(s):gmatch("[^,]+") do
     part = trim(part)
     if part ~= "" then list[#list + 1] = part end
@@ -40,6 +48,11 @@ local TRIGGERS = {
   end,
   TRAINER_CITY = function()
     return { type = "TRAINER_CITY" }, L.T_TRAINER_CITY_TEXT
+  end,
+  PROFESSION_TRAINER_CITY = function(p)
+    local prof = trim(p.profession)
+    if prof == "" then return nil, L.ERR_NEED_PROFESSION end
+    return { type = "PROFESSION_TRAINER_CITY", profession = prof }, L.T_PROF_TRAINER_CITY_TEXT:format(prof)
   end,
   NPC = function(p)
     local names = Templates.SplitNames(p.npc)

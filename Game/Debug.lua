@@ -10,6 +10,58 @@ ns.Debug, ns.Research = Debug, Research
 
 local function has(v) return v ~= nil and "yes" or "no" end
 
+-- Questie's trainer lists as RemindMe reads them.
+local function questieReport()
+  local tf = QuestieLoader and QuestieLoader.ImportModule and select(2, pcall(QuestieLoader.ImportModule, QuestieLoader, "Townsfolk"))
+  local npcDB = NpcDB or (LibQuestieDB and LibQuestieDB.Npc)
+  Report.Say("Questie: Townsfolk " .. has(type(tf) == "table" and tf or nil) .. ", NPC db " .. has(npcDB))
+  local bySkill = type(tf) == "table" and tf.professionTrainers
+  if type(bySkill) == "table" then
+    local parts = {}
+    for skill, ids in pairs(bySkill) do
+      parts[#parts + 1] = ("%s=%d"):format(ns.Professions.BySkill(skill) or tostring(skill), type(ids) == "table" and #ids or -1)
+    end
+    table.sort(parts)
+    Report.Say("  Questie profession trainer ids: " .. (#parts > 0 and table.concat(parts, ", ") or "(empty)"))
+  end
+  local profs = ns.QuestieData.ProfessionTrainers(UnitFactionGroup and UnitFactionGroup("player"))
+  local parts = {}
+  for prof, zones in pairs(profs) do
+    local list = {}
+    for z in pairs(zones) do list[#list + 1] = z end
+    table.sort(list)
+    parts[#parts + 1] = prof .. " (" .. table.concat(list, ", ") .. ")"
+  end
+  table.sort(parts)
+  Report.Say("  Questie profession trainer cities: " .. (#parts > 0 and table.concat(parts, "; ") or "(none)"))
+end
+
+-- Why does (or doesn't) each reminder fire on arriving here?
+local function reminderReport(char)
+  local facts = ns.Main.Facts("PLACE", { prevZone = "", prevSubzone = "" })
+  for _, r in ipairs(char.reminders) do
+    local st = char.state[r.id] or {}
+    Report.Say(("reminder %s '%s' enabled %s repeat %s, state: session %s snoozed %s done %s, allowed now %s"):format(
+      r.id, r.text, tostring(r.enabled), tostring(r["repeat"] and r["repeat"].mode), tostring(st.session),
+      tostring(st.snoozed), tostring(st.done), tostring(ns.Rules.Allowed(r, char.state[r.id], time()))))
+    for i, t in ipairs(r.triggers) do
+      local check = ns.Rules.TRIGGERS[t.type]
+      Report.Say(("  trigger %d %s profession %s: %s; on arriving here: %s"):format(i, tostring(t.type),
+        tostring(t.profession), ns.Describe.Trigger(t), check and tostring(check(t, facts)) or "unknown type"))
+    end
+    for i, c in ipairs(r.conditions) do
+      local check = ns.Rules.CONDITIONS[c.type]
+      Report.Say(("  condition %d %s: holds %s"):format(i, tostring(c.type), check and tostring(check(c, facts)) or "unknown type"))
+    end
+  end
+  local cities = {}
+  for prof, list in pairs(facts.professionTrainerCities or {}) do cities[#cities + 1] = prof .. " (" .. table.concat(list, ", ") .. ")" end
+  table.sort(cities)
+  Report.Say("facts: profession trainer cities " .. (#cities > 0 and table.concat(cities, "; ") or "(none)"))
+  Report.Say("last place checks (newest first):")
+  for _, line in ipairs(ns.Main.placeLog or {}) do Report.Say("  " .. line) end
+end
+
 function Debug.Run()
   Report.Start()
   local char = ns.Main.Char()
@@ -40,6 +92,17 @@ function Debug.Run()
   Report.Say("known places per continent: " .. table.concat(known, ", "))
   Report.Say("faction " .. tostring(UnitFactionGroup and UnitFactionGroup("player")) .. ", class " .. tostring(select(2, UnitClass("player"))))
   Report.Say("lastClassTrainLevel " .. tostring(char.lastClassTrainLevel) .. ", trainer cities: " .. table.concat(ns.Main.TrainerCities(), ", "))
+  local profs = {}
+  for prof, zones in pairs(ns.Main.ProfessionTrainers()) do
+    local list = {}
+    for z in pairs(zones) do list[#list + 1] = z end
+    table.sort(list)
+    profs[#profs + 1] = prof .. " (" .. table.concat(list, ", ") .. ")"
+  end
+  table.sort(profs)
+  Report.Say("profession trainer cities: " .. table.concat(profs, "; "))
+  questieReport()
+  reminderReport(char)
   Report.Say("IsTradeskillTrainer " .. has(IsTradeskillTrainer) .. ", GetTrainerServiceSkillLine " .. has(GetTrainerServiceSkillLine)
     .. ", GetNumTrainerServices " .. has(GetNumTrainerServices))
   if IsTradeskillTrainer and TrainerFrame and TrainerFrame.IsShown and TrainerFrame:IsShown() then

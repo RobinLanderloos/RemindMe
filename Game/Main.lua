@@ -50,7 +50,78 @@ end
 function Main.TrainerCities()
   local char = Main.Char()
   local _, class = UnitClass("player")
-  return TrainerCities.For(class, UnitFactionGroup and UnitFactionGroup("player"), char.trainerZones)
+  local faction = UnitFactionGroup and UnitFactionGroup("player")
+  return TrainerCities.For(class, faction, char.trainerZones, ns.QuestieData.ClassTrainerCities(class, faction))
+end
+
+-- This faction's profession trainers, learned plus Questie's:
+-- { [profession] = { [zone] = true } }.
+function Main.ProfessionTrainers()
+  local faction = UnitFactionGroup and UnitFactionGroup("player")
+  return TrainerCities.MergeProfessions(ns.db.professionTrainers[faction or ""], ns.QuestieData.ProfessionTrainers(faction))
+end
+
+-- NPC pick-list items: the ones talked to, then Questie's. onUpdate(items)
+-- runs when Questie's list finishes loading after the first call.
+function Main.NpcItems(onUpdate)
+  local function merge(questie)
+    local items, inQuestie, names = {}, {}, {}
+    for _, item in ipairs(questie or {}) do inQuestie[item.value:lower()] = true end
+    for name in pairs(ns.db.npcs) do
+      if not inQuestie[name:lower()] then names[#names + 1] = name end -- Questie's row says more
+    end
+    table.sort(names)
+    for _, name in ipairs(names) do
+      local zone = ns.db.npcs[name].zone
+      items[#items + 1] = { value = name, label = name, detail = zone and (zone .. " - " .. L.PICK_MET) or L.PICK_MET }
+    end
+    for _, item in ipairs(questie or {}) do items[#items + 1] = item end
+    return items
+  end
+  local faction = UnitFactionGroup and UnitFactionGroup("player")
+  local questie = ns.QuestieData.NpcItems(faction, function(list) if onUpdate then onUpdate(merge(list)) end end)
+  return merge(questie), questie == nil
+end
+
+-- The NPC pick list; Questie's NPCs join it once loaded.
+function Main.PickNpc(anchor, onPick)
+  local items, loading = Main.NpcItems(function(all) ns.UI.SetPickerItems(L.NPCS_TITLE, all) end)
+  ns.UI.ShowPicker(anchor, L.NPCS_TITLE, items, onPick, { empty = L.NPCS_EMPTY, loading = loading })
+end
+
+-- Items in the bags as pick-list items { value = itemID, label, detail }.
+function Main.BagItems()
+  local items, seen = {}, {}
+  local numSlots = C_Container and C_Container.GetContainerNumSlots or GetContainerNumSlots
+  local slotInfo = C_Container and C_Container.GetContainerItemInfo
+  if not numSlots then return items end
+  for bag = 0, 4 do
+    for slot = 1, numSlots(bag) or 0 do
+      local id
+      if slotInfo then
+        local info = slotInfo(bag, slot)
+        id = info and info.itemID
+      elseif GetContainerItemID then
+        id = GetContainerItemID(bag, slot)
+      end
+      if id and not seen[id] then
+        seen[id] = true
+        local name = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(id)
+        local count = C_Item and C_Item.GetItemCount and C_Item.GetItemCount(id) or 0
+        items[#items + 1] = { value = id, label = name or ("item " .. id), detail = "x" .. count }
+      end
+    end
+  end
+  table.sort(items, function(a, b) return a.label < b.label end)
+  return items
+end
+
+-- Pick-list items for a profession (ADR 0009): the standard names plus the
+-- character's own and the faction's learned ones.
+function Main.ProfessionItems(current, anyLabel)
+  local own = {}
+  for _, p in ipairs(professions()) do own[#own + 1] = p.name end
+  return ns.Professions.Items(own, TrainerCities.Professions(Main.ProfessionTrainers()), current, anyLabel)
 end
 
 function Main.Facts(event, extra)
@@ -64,6 +135,7 @@ function Main.Facts(event, extra)
     lastClassTrainLevel = char.lastClassTrainLevel,
     inInstance = IsInInstance and IsInInstance() or false,
     trainerCities = Main.TrainerCities(),
+    professionTrainerCities = TrainerCities.ByProfession(Main.ProfessionTrainers()),
     professions = professions(),
     itemCounts = Main.ItemCounts(),
   }
@@ -79,7 +151,17 @@ function Main.Check(event, extra)
   local char = Main.Char()
   local facts = Main.Facts(event, extra)
   local now = time()
-  for _, r in ipairs(Rules.Due(char.reminders, facts, char.state, now)) do
+  local due = Rules.Due(char.reminders, facts, char.state, now)
+  if event == "PLACE" then -- for /remindme debug: the last few place checks
+    Main.placeLog = Main.placeLog or {}
+    local fired = {}
+    for _, r in ipairs(due) do fired[#fired + 1] = r.id end
+    table.insert(Main.placeLog, 1, ("%s: '%s'/'%s' from '%s'/'%s', fired [%s]"):format(date and date("%H:%M:%S") or "?",
+      tostring(facts.zone), tostring(facts.subzone), tostring(facts.prevZone), tostring(facts.prevSubzone),
+      table.concat(fired, ", ")))
+    Main.placeLog[11] = nil
+  end
+  for _, r in ipairs(due) do
     Rules.MarkFired(char.state, r, now)
     if inCombat() then held[#held + 1] = r else ns.Alert.Add(r) end
   end
@@ -170,6 +252,7 @@ local function npcEvent()
   local now = GetTime and GetTime() or time()
   if npc == lastNpc and lastNpcAt and now - lastNpcAt < 60 then return end
   lastNpc, lastNpcAt = npc, now
+  Store.LearnNpc(ns.db, npc, GetZoneText())
   Main.Check("NPC", { npc = npc })
 end
 
@@ -232,6 +315,8 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
         char.lastClassTrainLevel = UnitLevel("player")
         local zone = GetZoneText()
         if zone and zone ~= "" then char.trainerZones[zone] = true end
+      else
+        Store.LearnProfessionTrainer(ns.db, UnitFactionGroup and UnitFactionGroup("player"), prof, GetZoneText())
       end
       Main.Check("TRAINER", { trainerKind = kind, trainerProfession = prof })
     end

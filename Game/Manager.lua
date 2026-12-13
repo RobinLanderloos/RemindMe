@@ -75,7 +75,7 @@ end
 
 local tplButtons = {}
 local form = {}
-local showForm -- forward: the trainer cycle redraws the form
+local showForm -- forward: the trainer pick redraws the form
 
 local function showTemplates()
   for i, t in ipairs(Templates.LIST) do
@@ -104,7 +104,7 @@ local function hideTemplates()
   if form.cancelTpl then form.cancelTpl:Hide() end
 end
 
-local FIELD_ORDER = { "place", "npc", "trainer", "window", "text" }
+local FIELD_ORDER = { "place", "profession", "npc", "trainer", "window", "text" }
 
 local function buildForm()
   form.title = UI.Label(right, nil, "GameFontNormal")
@@ -119,29 +119,41 @@ local function buildForm()
     form.fields[key] = f
     return f
   end
-  local placeF = field("place", L.F_PLACE, UI.Input(right, 200))
+  -- Places and NPCs are picked, never typed (ADR 0009).
+  local function names(f) f.input:SetNames(f.input.names) end
+  local placeF = field("place", L.F_PLACE, UI.Names(right, 170))
   placeF.extras = {
     UI.Button(right, L.E_HERE, 80, function()
-      placeF.input:SetText(GetZoneText() or "")
+      UI.AddName(placeF.input.names, GetZoneText()); names(placeF)
     end),
-    UI.Button(right, L.E_KNOWN, 70, function(self)
-      ns.PlacePicker.Show(self, function(name)
-        local cur = placeF.input:GetText() or ""
-        placeF.input:SetText(cur ~= "" and (cur .. ", " .. name) or name)
-      end)
+    UI.Button(right, L.E_ADD, 60, function(self)
+      ns.PlacePicker.Show(self, function(name) UI.AddName(placeF.input.names, name); names(placeF) end)
+    end),
+    UI.Button(right, L.E_REMOVE_NAME, 76, function(self)
+      UI.PickRemove(self, placeF.input.names, function() names(placeF) end)
     end),
   }
-  local npcF = field("npc", L.F_NPC, UI.Input(right, 200))
-  npcF.extras = { UI.Button(right, L.E_TARGET, 80, function()
-    local name = UnitName("target")
-    if name then npcF.input:SetText(name) end
-  end) }
-  local trainerF = field("trainer", L.F_TRAINER, UI.Cycle(right, 150,
+  field("profession", L.F_PROF_TRAINER, UI.Choice(right, 160, L.E_PROFESSION,
+    function(cur) return ns.Main.ProfessionItems(cur) end, nil, L.E_CHOOSE))
+  local npcF = field("npc", L.F_NPC, UI.Names(right, 170))
+  npcF.extras = {
+    UI.Button(right, L.E_TARGET, 76, function()
+      UI.AddName(npcF.input.names, UnitName("target")); names(npcF)
+    end),
+    UI.Button(right, L.E_ADD, 60, function(self)
+      ns.Main.PickNpc(self, function(name) UI.AddName(npcF.input.names, name); names(npcF) end)
+    end),
+    UI.Button(right, L.E_REMOVE_NAME, 76, function(self)
+      UI.PickRemove(self, npcF.input.names, function() names(npcF) end)
+    end),
+  }
+  local trainerF = field("trainer", L.F_TRAINER, UI.Select(right, 150, L.F_TRAINER,
     { { value = "ANY", label = L.TR_ANY }, { value = "CLASS", label = L.TR_CLASS }, { value = "PROFESSION", label = L.TR_PROFESSION } },
     function() showForm() end))
-  trainerF.profession = UI.Input(right, 120)
+  trainerF.profession = UI.Choice(right, 140, L.E_PROFESSION,
+    function(cur) return ns.Main.ProfessionItems(cur, L.E_ANY_PROFESSION) end, nil, L.E_ANY_PROFESSION)
   trainerF.extras = { trainerF.profession }
-  field("window", L.F_WINDOW, UI.Cycle(right, 150,
+  field("window", L.F_WINDOW, UI.Select(right, 150, L.F_WINDOW,
     { { value = "AUCTION", label = L.WINDOW_AUCTION }, { value = "MERCHANT", label = L.WINDOW_MERCHANT },
       { value = "BANK", label = L.WINDOW_BANK }, { value = "MAIL", label = L.WINDOW_MAIL } }))
   field("text", L.F_TEXT, UI.Input(right, 300))
@@ -149,9 +161,10 @@ local function buildForm()
   form.create = UI.Button(right, L.CREATE, 90, function()
     local f = form.fields
     Manager.Create(formKey, {
-      place = f.place.input:GetText(),
-      npc = f.npc.input:GetText(),
-      trainer = f.trainer.input.value, profession = f.trainer.profession:GetText(),
+      place = f.place.input.names,
+      npc = f.npc.input.names,
+      trainer = f.trainer.input.value,
+      profession = formKey == "PROFESSION_TRAINER_CITY" and f.profession.input.value or f.trainer.profession.value,
       window = f.window.input.value,
       text = f.text.input:GetText(),
     })
@@ -167,8 +180,8 @@ function showForm()
   for _, k in ipairs(tpl.fields) do wanted[k] = true end
   form.title:SetText(L["TPL_" .. formKey]); form.title:Show()
   if form.reset then
-    form.fields.place.input:SetText(""); form.fields.npc.input:SetText(""); form.fields.text.input:SetText("")
-    form.fields.trainer.input:SetValue("ANY"); form.fields.trainer.profession:SetText("")
+    form.fields.place.input:SetNames({}); form.fields.npc.input:SetNames({}); form.fields.profession.input:SetValue(nil); form.fields.text.input:SetText("")
+    form.fields.trainer.input:SetValue("ANY"); form.fields.trainer.profession:SetValue(nil)
     form.fields.window.input:SetValue("AUCTION")
     form.error:SetText(""); form.reset = nil
   end

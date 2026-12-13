@@ -8,6 +8,7 @@
 -- Facts describe what just happened and who the player is:
 --   { event = "PLACE" | "TRAINER" | "NPC" | "WINDOW" | "LEVEL_UP" | "LOGIN",
 --     zone, subzone, prevZone, prevSubzone, trainerCities = { names },
+--     professionTrainerCities = { [profession:lower()] = { names } },
 --     trainerKind = "CLASS" | "PROFESSION", trainerProfession, npc, window,
 --     class, level, lastClassTrainLevel, inInstance,
 --     professions = { { name, skill, max } }, itemCounts = { [itemID] = n } }
@@ -46,6 +47,17 @@ Rules.TRIGGERS = {
   end,
   TRAINER_CITY = function(_, f)
     return f.event == "PLACE" and listHas(f.trainerCities, f.zone) and arrived(f.zone, f.prevZone)
+  end,
+  -- A city where a trainer of this profession (empty = any) was opened.
+  PROFESSION_TRAINER_CITY = function(t, f)
+    if f.event ~= "PLACE" or not arrived(f.zone, f.prevZone) then return false end
+    local map = f.professionTrainerCities or {}
+    local prof = lower(t.profession)
+    if prof and prof ~= "" then return listHas(map[prof], f.zone) end
+    for _, cities in pairs(map) do
+      if listHas(cities, f.zone) then return true end
+    end
+    return false
   end,
   TRAINER = function(t, f)
     if f.event ~= "TRAINER" then return false end

@@ -4,7 +4,7 @@
 -- and the shared namespace table as its `...`.
 local ADDON = "RemindMe"
 local ns = {}
-for _, file in ipairs({ "Locales/enUS.lua", "Core/Rules.lua", "Core/Store.lua", "Core/TrainerCities.lua", "Core/Templates.lua", "Core/Describe.lua", "Core/MinimapMath.lua" }) do
+for _, file in ipairs({ "Locales/enUS.lua", "Core/Rules.lua", "Core/Store.lua", "Core/TrainerCities.lua", "Core/Professions.lua", "Core/Lists.lua", "Core/Templates.lua", "Core/Describe.lua", "Core/MinimapMath.lua" }) do
   assert(loadfile(file))(ADDON, ns)
 end
 

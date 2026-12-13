@@ -142,6 +142,92 @@ test("trainer cities: table plus learned, no duplicates", function()
   TrainerCities.DATA = saved
 end)
 
+test("templates: profession trainer city needs a profession", function()
+  local r = Templates.Make("PROFESSION_TRAINER_CITY", { profession = " Mining " })
+  eq(r.triggers[1].type, "PROFESSION_TRAINER_CITY"); eq(r.triggers[1].profession, "Mining")
+  eq(r.text, "Your Mining trainer is in this city.")
+  eq(select(2, Templates.Make("PROFESSION_TRAINER_CITY", { profession = " " })) ~= nil, true, "needs a profession")
+  eq(Describe.Trigger(r.triggers[1]), "entering a city with a Mining trainer")
+  eq(Describe.Trigger({ type = "PROFESSION_TRAINER_CITY" }), "entering a city with a profession trainer")
+end)
+
+test("profession trainer cities: learned per faction, by profession", function()
+  local db = Store.Normalize({})
+  Store.LearnProfessionTrainer(db, "Horde", "Mining", "Orgrimmar")
+  Store.LearnProfessionTrainer(db, "Horde", "mining", "Undercity")
+  Store.LearnProfessionTrainer(db, "Horde", "Tailoring", "Undercity")
+  Store.LearnProfessionTrainer(db, "Alliance", "Mining", "Ironforge")
+  Store.LearnProfessionTrainer(db, "Horde", nil, "Orgrimmar")
+  Store.LearnProfessionTrainer(db, "Horde", "Mining", "")
+  local map = TrainerCities.ByProfession(db.professionTrainers.Horde)
+  eq(table.concat(map.mining, ","), "Orgrimmar,Undercity", "one profession, case folded")
+  eq(table.concat(map.tailoring, ","), "Undercity")
+  eq(map.ironforge, nil)
+  eq(next(TrainerCities.ByProfession(nil)), nil, "nothing learned")
+  eq(table.concat(TrainerCities.Professions(db.professionTrainers.Horde), ","), "Mining,Tailoring", "names as first seen")
+  eq(Store.Normalize({ professionTrainers = 5 }).professionTrainers ~= nil, true, "normalized")
+end)
+
+test("professions: a list to pick from, never typed", function()
+  local P = ns.Professions
+  local list = P.List({ "Mining", "Jewelcrafting" }, { "jewelcrafting", "Archaeology" }, "Fishing")
+  local function has(name) for _, v in ipairs(list) do if v == name then return true end end return false end
+  eq(has("Alchemy") and has("First Aid") and has("Fishing"), true, "the standard list")
+  eq(has("Jewelcrafting") and has("Archaeology"), true, "the game's names added")
+  local n = 0
+  for _, v in ipairs(list) do if v:lower() == "jewelcrafting" or v:lower() == "mining" then n = n + 1 end end
+  eq(n, 2, "no duplicates, any case")
+  for i = 2, #list do eq(list[i - 1] < list[i], true, "sorted") end
+  eq(has("Herb Lore"), false)
+  eq(#P.List(nil, nil, "Herb Lore") == #P.List() + 1, true, "an old typed value stays pickable")
+  local items = P.Items(nil, nil, nil, "Any")
+  eq(items[1].value, "", "any first"); eq(items[1].label, "Any")
+  eq(P.Items()[1].value, "Alchemy", "no any when required")
+end)
+
+test("lists: search by label or detail, capped", function()
+  local items = {
+    { value = "Brumn Winterhoof", label = "Brumn Winterhoof", detail = "Mining Trainer - Thunder Bluff" },
+    { value = "Makaru", label = "Makaru", detail = "Mining Trainer - Orgrimmar" },
+    { value = "Thrall", label = "Thrall", detail = "Orgrimmar" },
+  }
+  local found, total = ns.Lists.Filter(items, " mining trainer ")
+  eq(#found, 2, "detail"); eq(total, 2)
+  eq(#ns.Lists.Filter(items, "THRALL"), 1, "label, any case")
+  eq(#ns.Lists.Filter(items, ""), 3, "empty = all")
+  found, total = ns.Lists.Filter(items, "", 2)
+  eq(#found, 2, "capped"); eq(total, 3, "total before the cap")
+end)
+
+test("templates: place and npc lists come from pickers", function()
+  local r = Templates.Make("ZONE", { place = { "Orgrimmar", "Ratchet" } })
+  eq(table.concat(r.triggers[1].values, ","), "Orgrimmar,Ratchet")
+  eq(r.text, "You're in Orgrimmar.")
+  eq(select(2, Templates.Make("ZONE", { place = {} })) ~= nil, true, "needs a place")
+  eq(Templates.Make("NPC", { npc = { "Makaru" } }).triggers[1].values[1], "Makaru")
+end)
+
+test("trainer cities: extra cities (Questie) join the table and the learned ones", function()
+  local list = TrainerCities.For("WARRIOR", "Horde", { Orgrimmar = true }, { "orgrimmar", "Thunder Bluff" })
+  eq(table.concat(list, ","), "Orgrimmar,Thunder Bluff")
+  local m = TrainerCities.MergeProfessions({ Mining = { Orgrimmar = true } }, { mining = { Undercity = true }, Alchemy = { Undercity = true } })
+  local map = TrainerCities.ByProfession(m)
+  eq(table.concat(map.mining, ","), "Orgrimmar,Undercity"); eq(map.alchemy[1], "Undercity")
+  eq(table.concat(TrainerCities.Professions(m), ","), "Alchemy,Mining", "one spelling per profession")
+end)
+
+test("npcs: talked-to NPCs are remembered account-wide with their zone", function()
+  local db = Store.Normalize({})
+  Store.LearnNpc(db, "Makaru", "Orgrimmar")
+  Store.LearnNpc(db, "Makaru", "Durotar")
+  Store.LearnNpc(db, "", "Durotar")
+  eq(db.npcs.Makaru.zone, "Durotar", "latest zone")
+  local n = 0
+  for _ in pairs(db.npcs) do n = n + 1 end
+  eq(n, 1)
+  eq(ns.Professions.BySkill(186), "Mining"); eq(ns.Professions.BySkill(1), nil)
+end)
+
 test("describe: summary", function()
   local r = { triggers = { { type = "WINDOW", window = "BANK" }, { type = "WINDOW", window = "MAIL" } },
     conditions = { { type = "LEVEL_AT_LEAST", value = 10 } }, ["repeat"] = { mode = "cooldown", minutes = 5 } }

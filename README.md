@@ -6,7 +6,7 @@ A WoW Forever addon that reminds you of things at the right moment: train new cl
 
 Each character has its own list. Make a reminder from a template ("Remind me when I enter a zone", "…when I talk to an NPC", "…when the auction house opens"…), then add conditions if you want. A reminder has:
 
-- **Triggers** (any one fires it): entering a zone or subzone, entering a city with your class trainer, a trainer window opening, talking to an NPC, the auction house / vendor / bank / mailbox opening, levelling up, logging in.
+- **Triggers** (any one fires it): entering a zone or subzone, entering a city with your class trainer, entering a city with a given profession trainer, a trainer window opening, talking to an NPC, the auction house / vendor / bank / mailbox opening, levelling up, logging in.
 - **Conditions** (all must hold): class spells due, a profession near its cap, fewer than N of an item in your bags, level at least / below, not in an instance.
 - **Repeat**: every time, once per session, at most every N minutes, or until you mark it done.
 
@@ -29,7 +29,9 @@ Type zone or subzone names (comma separated), use **Where I am**, or click **Kno
 
 ## Status
 
-Early version (0.1.0). It is tested outside the game and in early use in WoW Forever; some trainer details (profession trainers, the built-in list of class trainer cities) are still being checked. Until that list is filled in, "a city with my class trainer" learns cities from your own visits to your class trainer.
+Early version (0.2.0). It is tested outside the game and in early use in WoW Forever; some trainer details (profession trainers, the built-in list of class trainer cities) are still being checked. With [Questie](https://www.curseforge.com/wow/addons/questie) installed, trainer cities and the NPC list come from its database, so they cover trainers and NPCs you haven't met yet. Without it, they're learned as you go: opening a trainer teaches its city, and NPCs you talk to join the list.
+
+You pick names instead of typing them: professions, zones and subzones, NPCs and items all come from searchable lists.
 
 ## Feedback
 

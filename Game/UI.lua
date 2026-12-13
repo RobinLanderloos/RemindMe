@@ -1,7 +1,8 @@
 -- Small widget helpers on top of the shared stock-UI Skin: windows that
 -- move, resize (by hand, see the wow-forever-addon skill) and remember their
--- geometry; scroll areas; buttons, inputs, ticks, cycle buttons (no
--- dropdowns: none verified on Forever) and one shared pick list.
+-- geometry; scroll areas; buttons, inputs, ticks (no dropdowns: none
+-- verified on Forever), one shared searchable pick list and the select /
+-- pick buttons / picked-name lists built on it.
 local addonName, ns = ...
 local Skin = ns.Skin
 
@@ -141,12 +142,12 @@ function UI.Check(parent, text, onClick)
   return cb
 end
 
--- A button that steps through options = { { value, label } } on click
--- (right-click steps back). onChange(value) after each step.
-function UI.Cycle(parent, width, options, onChange)
+-- A button that shows its value and picks a new one from the shared pick
+-- list (ADR 0009: lists, not clicking through options).
+-- options = { { value, label } }; onChange(value) after a pick.
+function UI.Select(parent, width, title, options, onChange)
   local b = UI.Button(parent, "", width)
-  b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-  b.options = options
+  b.options, b.title = options, title
   function b:SetValue(value)
     self.value = value
     for _, o in ipairs(self.options) do
@@ -154,64 +155,163 @@ function UI.Cycle(parent, width, options, onChange)
     end
     self:SetText(self.options[1] and self.options[1].label or "?")
   end
-  b:SetScript("OnClick", function(self, mouse)
-    local n, at = #self.options, 1
-    for i, o in ipairs(self.options) do if o.value == self.value then at = i end end
-    at = mouse == "RightButton" and ((at - 2) % n + 1) or (at % n + 1)
-    self:SetValue(self.options[at].value)
-    if onChange then onChange(self.value) end
+  b:SetScript("OnClick", function(self)
+    UI.ShowPicker(self, self.title, self.options, function(v)
+      self:SetValue(v)
+      if onChange then onChange(self.value) end
+    end)
   end)
   return b
 end
 
--- One shared pick list: a small scrolling window next to `anchor` listing
--- items = { { value, label } }; onPick(value) then closes.
+-- One shared pick list (ADR 0009): a searchable, resizable window next to
+-- `anchor` listing items = { { value, label, detail } }; the search matches
+-- label or detail. onPick(value) then closes. Long lists show the first
+-- PICK_MAX matches; typing narrows them.
+local PICK_ROW, PICK_MAX = 18, 200
 local picker
+local drawPicker
+
 local function buildPicker()
-  picker = Skin.Create("Frame", "RemindMePicker", UIParent, Skin.TEMPLATES.Window)
-  Skin.Window(picker)
-  picker:SetSize(220, 260)
-  picker:SetFrameStrata("FULLSCREEN_DIALOG")
-  picker:EnableMouse(true)
-  picker:Hide()
-  tinsert(UISpecialFrames, "RemindMePicker")
+  picker = UI.Window("RemindMePicker", { title = "", width = 260, height = 320,
+    minW = 200, minH = 180, maxW = 600, maxH = 900, strata = "FULLSCREEN_DIALOG" })
+  picker.search = UI.Input(picker, 100, function()
+    picker.scroll:SetVerticalScroll(0)
+    drawPicker()
+  end)
+  picker.search:SetPoint("TOPLEFT", 16, -30)
+  picker.search:SetPoint("RIGHT", picker, "RIGHT", -12, 0)
+  picker.search:SetScript("OnEscapePressed", function(self)
+    if self:GetText() ~= "" then self:SetText(""); drawPicker() else self:ClearFocus(); picker:Hide() end
+  end)
   local scroll = UI.Scroll(picker, "RemindMePickerScroll")
-  scroll:SetPoint("TOPLEFT", 10, -28)
-  scroll:SetPoint("BOTTOMRIGHT", -10 - UI.SCROLLBAR, 10)
+  scroll:SetPoint("TOPLEFT", 10, -56)
+  scroll:SetPoint("BOTTOMRIGHT", -10 - UI.SCROLLBAR, 14)
   picker.scroll = scroll
+  picker.more = UI.Label(picker, nil, "GameFontDisableSmall")
   picker.rows = {}
+  picker:SetScript("OnSizeChanged", function() if picker:IsShown() then drawPicker() end end)
 end
 
-function UI.ShowPicker(anchor, title, items, onPick)
-  if not picker then buildPicker() end
-  picker.TitleText:SetText(title or "")
+function drawPicker()
+  local items = picker.items or {}
+  local found, total = ns.Lists.Filter(items, picker.search:GetText(), PICK_MAX)
   local child = picker.scroll.child
-  for i, item in ipairs(items) do
+  for i, item in ipairs(found) do
     local row = picker.rows[i]
     if not row then
       row = Skin.Row(CreateFrame("Button", nil, child), i)
-      row:SetHeight(18)
+      row:SetHeight(PICK_ROW)
       row.text = UI.Label(row, nil)
       row.text:SetPoint("LEFT", 4, 0)
-      row.text:SetPoint("RIGHT", -4, 0)
+      row.detail = UI.Label(row, nil, "GameFontDisableSmall")
+      row.detail:SetPoint("LEFT", row.text, "RIGHT", 6, 0)
+      row.detail:SetPoint("RIGHT", -4, 0)
+      row.detail:SetWordWrap(false)
       picker.rows[i] = row
     end
     row:ClearAllPoints()
-    row:SetPoint("TOPLEFT", child, "TOPLEFT", 0, -(i - 1) * 18)
+    row:SetPoint("TOPLEFT", child, "TOPLEFT", 0, -(i - 1) * PICK_ROW)
     row:SetPoint("RIGHT", child, "RIGHT")
     row.text:SetText(item.label)
+    row.detail:SetText(item.detail or "")
     row:SetScript("OnClick", function()
       picker:Hide()
-      onPick(item.value)
+      picker.onPick(item.value)
     end)
     row:Show()
   end
-  for i = #items + 1, #picker.rows do picker.rows[i]:Hide() end
-  UI.FitChild(picker.scroll, #items * 18)
+  for i = #found + 1, #picker.rows do picker.rows[i]:Hide() end
+  local height = #found * PICK_ROW
+  local note
+  if total > #found then note = ns.L.PICK_MORE:format(total - #found)
+  elseif #items == 0 then note = picker.emptyText or ns.L.PICK_EMPTY
+  elseif total == 0 then note = ns.L.PICK_NONE end
+  if picker.loading then note = note and (note .. " " .. ns.L.PICK_LOADING) or ns.L.PICK_LOADING end
+  picker.more:SetText(note or "")
+  picker.more:ClearAllPoints()
+  picker.more:SetPoint("TOPLEFT", child, "TOPLEFT", 4, -height - 4)
+  picker.more:SetShown(note ~= nil)
+  UI.FitChild(picker.scroll, height + (note and 24 or 0))
+end
+
+-- opts.empty: text when there is nothing to pick yet; opts.loading: more
+-- items are on the way (UI.SetPickerItems brings them).
+function UI.ShowPicker(anchor, title, items, onPick, opts)
+  if not picker then buildPicker() end
+  picker.TitleText:SetText(title or "")
+  picker.title, picker.items, picker.onPick = title, items, onPick
+  picker.emptyText = opts and opts.empty
+  picker.loading = opts and opts.loading
+  UI.RestoreGeometry(picker)
   picker:ClearAllPoints()
   picker:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)
+  picker.search:SetText("")
+  picker.scroll:SetVerticalScroll(0)
   picker:Show()
+  drawPicker()
+  picker.search:SetFocus()
   return picker
+end
+
+-- New items for the open pick list titled `title` (a list that finished loading).
+function UI.SetPickerItems(title, items)
+  if picker and picker:IsShown() and picker.title == title then
+    picker.items, picker.loading = items, nil
+    drawPicker()
+  end
+end
+
+-- Add a name to a list unless it's there already (any case).
+function UI.AddName(list, name)
+  if type(name) ~= "string" or name == "" then return false end
+  for _, v in ipairs(list) do if v:lower() == name:lower() then return false end end
+  list[#list + 1] = name
+  return true
+end
+
+-- Pick one of `list` to remove; onRemoved() after.
+function UI.PickRemove(anchor, list, onRemoved)
+  local items = {}
+  for i, v in ipairs(list) do items[#items + 1] = { value = i, label = v } end
+  UI.ShowPicker(anchor, ns.L.REMOVE_TITLE, items, function(i)
+    table.remove(list, i)
+    onRemoved()
+  end)
+end
+
+-- Picked names shown as text, never typed: :SetNames(list) / .names.
+function UI.Names(parent, width)
+  local fs = UI.Label(parent, nil, "GameFontHighlightSmall")
+  fs:SetWidth(width)
+  fs:SetHeight(20)
+  fs:SetWordWrap(false)
+  function fs:SetNames(list)
+    self.names = list
+    self:SetText(#list > 0 and table.concat(list, ", ") or ns.L.E_NONE_PICKED)
+  end
+  fs:SetNames({})
+  return fs
+end
+
+-- A button that shows its value and picks a new one from a list (ADR 0009:
+-- lists over typing). items(current) returns { { value, label } }; the
+-- value "" means none/any and is stored as nil. emptyLabel shows for nil.
+function UI.Choice(parent, width, title, items, onChange, emptyLabel)
+  local b = UI.Button(parent, "", width)
+  b.emptyLabel = emptyLabel
+  function b:SetValue(value)
+    self.value = value ~= "" and value or nil
+    self:SetText(self.value or self.emptyLabel or "?")
+  end
+  b:SetScript("OnClick", function(self)
+    UI.ShowPicker(self, title, items(self.value), function(v)
+      self:SetValue(v)
+      if onChange then onChange(self.value) end
+    end)
+  end)
+  b:SetValue(nil)
+  return b
 end
 
 -- Item ID from a link ("|Hitem:4306:...") or a plain number.

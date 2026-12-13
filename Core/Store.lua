@@ -4,6 +4,9 @@
 --     characters = { ["Name-Realm"] = { reminders = {}, state = {}, nextID = 1,
 --       trainerZones = { [zone] = true }, lastClassTrainLevel, class, faction } },
 --     settings = { sound = true, minimap = { angle, hide } },
+--     professionTrainers = { [faction] = { [profession] = { [zone] = true } } }, -- learned,
+--       account-wide: every character of a faction shares the same trainers
+--     npcs = { [name] = { zone } }, -- NPCs talked to, for the NPC pick list
 --     places = { [continent] = { [zone] = { [subzone] = true } } }, -- known places;
 --       continent "" = not known (instances, or the map API failed)
 --     windows = { [name] = { point, relPoint, x, y, width, height } },
@@ -30,6 +33,8 @@ function Store.Normalize(db)
   if db.settings.sound == nil then db.settings.sound = true end
   db.settings.minimap = tableOr(db.settings.minimap)
   db.places = tableOr(db.places)
+  db.professionTrainers = tableOr(db.professionTrainers)
+  db.npcs = tableOr(db.npcs)
   if type(db.zones) == "table" then -- the old flat list: unsorted until the map or a visit places them
     for name in pairs(db.zones) do
       if type(name) == "string" and name ~= "" then
@@ -136,6 +141,27 @@ function Store.Others(db, key)
 end
 
 local function str(v) return type(v) == "string" and v or "" end
+
+-- An NPC was talked to: remember it (and where) for the NPC pick list.
+function Store.LearnNpc(db, name, zone)
+  name, zone = str(name), str(zone)
+  if name == "" then return end
+  db.npcs[name] = { zone = zone ~= "" and zone or nil }
+end
+
+-- A profession trainer was opened in this zone. The profession keeps the
+-- spelling it was first seen with; later spellings fold into it.
+function Store.LearnProfessionTrainer(db, faction, profession, zone)
+  faction, profession, zone = str(faction), str(profession), str(zone)
+  if faction == "" or profession == "" or zone == "" then return end
+  local byProf = db.professionTrainers[faction] or {}
+  db.professionTrainers[faction] = byProf
+  for name in pairs(byProf) do
+    if name:lower() == profession:lower() then profession = name; break end
+  end
+  byProf[profession] = byProf[profession] or {}
+  byProf[profession][zone] = true
+end
 
 -- Remember a place for the "Known…" picker. A zone first seen without its
 -- continent moves under it once the continent is known; a zone already

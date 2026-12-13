@@ -8,6 +8,8 @@ The game cannot tell which cities hold a class's trainer, and Forever may differ
 
 The table's first contents come from research (a Claude in Chrome session, or NPC data from installed addons such as Questie), not from memory.
 
+Amended by ADR 0009 (2026-12-07): when Questie is installed, its class trainer lists (with QuestieDB's NPC zones, own faction only) are read live and join the table and the learned cities. The built-in table stays for players without Questie.
+
 ## Consequences
 
 - Table fixes and newly learned cities apply to existing reminders: a deliberate exception to ADR 0002.

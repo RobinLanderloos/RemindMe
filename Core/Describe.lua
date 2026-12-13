@@ -14,6 +14,10 @@ local TRIGGER = {
   ZONE = function(t) return L.D_ZONE:format(names(t.values)) end,
   SUBZONE = function(t) return L.D_SUBZONE:format(names(t.values)) end,
   TRAINER_CITY = function() return L.D_TRAINER_CITY end,
+  PROFESSION_TRAINER_CITY = function(t)
+    local prof = t.profession and t.profession ~= "" and t.profession or L.D_PROFESSION
+    return L.D_PROF_TRAINER_CITY:format(prof)
+  end,
   TRAINER = function(t)
     if t.trainer == "CLASS" then return L.D_TRAINER_CLASS end
     if t.trainer == "PROFESSION" then
